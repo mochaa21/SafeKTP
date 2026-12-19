@@ -30,7 +30,40 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-Engine OCR opsional: `pip install -e ".[rapidocr]"` atau `".[tesseract]"`.
+### Data sintetis
+
+```bash
+python tools/make_synthetic_ktp.py --count 20 --augment --out tests/fixtures/generated
+```
+
+### Engine OCR
+
+Engine dipasang terpisah supaya instalasi inti ringan:
+
+```bash
+pip install -e ".[rapidocr]"     # RapidOCR (ONNX), default
+pip install -e ".[easyocr]"      # EasyOCR (PyTorch, besar)
+pip install -e ".[tesseract]"    # butuh program tesseract + data bahasa `ind`
+```
+
+```python
+from safektp.ocr.engine import get_engine
+
+result = get_engine("rapidocr").recognize("ktp_sintetis_0000.png")
+for box in result.boxes:
+    print(box.text, box.confidence, box.bbox)
+```
+
+EasyOCR tidak pernah mengunduh model diam-diam. Untuk setup dev pertama kali:
+`get_engine("easyocr", allow_download=True)`.
+
+### Benchmark OCR
+
+```bash
+python tools/benchmark_ocr.py --engines rapidocr easyocr --count 10
+```
+
+Hasil terakhir: [docs/benchmark-ocr.md](docs/benchmark-ocr.md).
 
 Lihat [PRIVACY.md](PRIVACY.md) dan [SPEC-SafeKTP.md](SPEC-SafeKTP.md).
 

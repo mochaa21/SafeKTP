@@ -1,0 +1,153 @@
+{
+  "count": 10,
+  "seed": 1000,
+  "variants": [
+    "clean",
+    "rotate",
+    "dark",
+    "blur",
+    "lowres",
+    "noise",
+    "berat"
+  ],
+  "engines": {
+    "rapidocr": {
+      "load_sec": 0.8118646000002627,
+      "variants": {
+        "clean": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 1.0,
+          "sec_per_img": 1.642991530001018
+        },
+        "rotate": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 1.0,
+          "sec_per_img": 1.7481474300009723
+        },
+        "dark": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 1.0,
+          "sec_per_img": 1.901442389998556
+        },
+        "blur": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 1.0,
+          "sec_per_img": 1.5970927900008973
+        },
+        "lowres": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 1.0,
+          "sec_per_img": 1.4715391000005185
+        },
+        "noise": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 1.0,
+          "sec_per_img": 1.4227711299994552
+        },
+        "berat": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.8,
+          "sec_per_img": 1.7053580499996315
+        }
+      },
+      "overall": {
+        "n": 70,
+        "nik_raw": 1.0,
+        "nik_found": 1.0,
+        "nik_box": 1.0,
+        "field_acc": 0.9714285714285714,
+        "sec_per_img": 1.6413346314287212
+      }
+    },
+    "easyocr": {
+      "load_sec": 11.734626899997238,
+      "variants": {
+        "clean": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.9153846153846155,
+          "sec_per_img": 4.299263889999565
+        },
+        "rotate": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.8,
+          "sec_per_img": 4.45872526000021
+        },
+        "dark": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.9769230769230769,
+          "sec_per_img": 4.0869746700002
+        },
+        "blur": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.9538461538461539,
+          "sec_per_img": 4.09385914999948
+        },
+        "lowres": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.9846153846153847,
+          "sec_per_img": 4.051783439999417
+        },
+        "noise": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.9923076923076923,
+          "sec_per_img": 4.121417990000191
+        },
+        "berat": {
+          "n": 10,
+          "nik_raw": 1.0,
+          "nik_found": 1.0,
+          "nik_box": 1.0,
+          "field_acc": 0.7230769230769231,
+          "sec_per_img": 4.542915490001178
+        }
+      },
+      "overall": {
+        "n": 70,
+        "nik_raw": 1.0,
+        "nik_found": 1.0,
+        "nik_box": 1.0,
+        "field_acc": 0.9065934065934066,
+        "sec_per_img": 4.236419984285749
+      }
+    }
+  }
+}
