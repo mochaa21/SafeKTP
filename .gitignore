@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Keamanan: JANGAN commit dokumen asli.
+# Semua gambar/PDF diabaikan secara default. Fixture sintetis dibuat ulang saat tes.
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.bmp
+*.tif
+*.tiff
+*.heic
+*.pdf
+!docs/screenshots/*.png
+!docs/screenshots/*.gif
+
+# Folder pribadi untuk mencoba dokumen sendiri (tidak pernah di-commit)
+private/
+pribadi/
+input/
+output/
+tests/fixtures/generated/
