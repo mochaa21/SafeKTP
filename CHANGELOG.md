@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.0 (belum dirilis)
+## v0.1.0 (2026-12-20)
 
 Rilis MVP pertama. Semua berjalan 100% offline di Windows.
 
