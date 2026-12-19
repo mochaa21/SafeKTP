@@ -1,0 +1,401 @@
+"""Jendela utama SafeKTP."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QPushButton,
+    QSplitter,
+    QVBoxLayout,
+    QWidget,
+)
+
+from safektp import __version__
+from safektp.ocr.engine import DEFAULT_ENGINE, OcrEngine, get_engine
+from safektp.pipeline import Analysis, Rendered, Verification, analyze, build_plan, render, verify
+from safektp.presets import PRESETS, Preset
+from safektp.redact.boxes import Mode, RedactPlan
+from safektp.redact.metadata import load_image, save_clean
+from safektp.redact.watermark import watermark_text
+from safektp.ui.canvas import Canvas
+
+OPEN_FILTER = "Gambar (*.jpg *.jpeg *.png *.webp)"
+SAVE_FILTER = "PNG (*.png);;JPEG (*.jpg)"
+MODE_LABELS = {Mode.BLACK: "Hitam solid", Mode.BLUR: "Blur kuat", Mode.PIXELATE: "Pixelate"}
+
+
+class _Signals(QObject):
+    done = Signal(object)
+    failed = Signal(str)
+
+
+class _Task(QRunnable):
+    def __init__(self, fn: Callable[[], Any]) -> None:
+        super().__init__()
+        self.fn = fn
+        self.signals = _Signals()
+
+    def run(self) -> None:
+        try:
+            result = self.fn()
+        except Exception as e:  # tampilkan ke pengguna, jangan crash
+            self.signals.failed.emit(f"{type(e).__name__}: {e}")
+        else:
+            self.signals.done.emit(result)
+
+
+class MainWindow(QMainWindow):
+    """Alur: Buka -> OCR otomatis -> atur kotak/preset -> Ekspor (dengan verifikasi ulang)."""
+
+    def __init__(
+        self,
+        engine_factory: Callable[[], OcrEngine] | None = None,
+        threaded: bool = True,
+    ) -> None:
+        super().__init__()
+        self.setWindowTitle(f"SafeKTP {__version__} - semua diproses di laptopmu")
+        self.setMinimumSize(900, 600)
+        self._initial_size = (1200, 760)
+        self.resize(*self._initial_size)
+        self._engine_factory = engine_factory or (lambda: get_engine(DEFAULT_ENGINE))
+        self._engine: OcrEngine | None = None
+        self._threaded = threaded
+        self._pool = QThreadPool.globalInstance()
+        self._tasks: list[_Task] = []
+        self.image: Image.Image | None = None
+        self.source_path: Path | None = None
+        self.analysis: Analysis | None = None
+        self.last_verification: Verification | None = None
+        self._syncing = False
+        self._build_ui()
+        self._set_busy(False)
+
+    # --- UI ------------------------------------------------------------------------------
+    def _build_ui(self) -> None:
+        self.canvas = Canvas()
+        self.canvas.boxes_changed.connect(self._sync_list)
+
+        tb = self.addToolBar("Utama")
+        tb.setMovable(False)
+        self.act_open = QAction("Buka gambar", self, shortcut=QKeySequence.StandardKey.Open)
+        self.act_open.triggered.connect(self.choose_image)
+        self.act_export = QAction("Ekspor", self, shortcut=QKeySequence.StandardKey.Save)
+        self.act_export.triggered.connect(self.choose_export)
+        self.act_preview = QAction("Pratinjau hasil", self, checkable=True)
+        self.act_preview.toggled.connect(self.toggle_preview)
+        self.act_delete = QAction(
+            "Hapus kotak terpilih", self, shortcut=QKeySequence.StandardKey.Delete
+        )
+        self.act_delete.triggered.connect(self.canvas.remove_selected)
+        for act in (self.act_open, self.act_export, self.act_preview, self.act_delete):
+            tb.addAction(act)
+            self.addAction(act)
+
+        self.preset_box = QComboBox()
+        for p in PRESETS.values():
+            self.preset_box.addItem(p.title, p.name)
+        self.preset_box.setToolTip(
+            "\n".join(f"{p.title}: {p.description}" for p in PRESETS.values())
+        )
+        self.preset_box.currentIndexChanged.connect(self.apply_preset)
+
+        self.mode_box = QComboBox()
+        for m, label in MODE_LABELS.items():
+            self.mode_box.addItem(label, m.value)
+        self.mode_box.currentIndexChanged.connect(self.apply_mode)
+
+        self.wm_check = QCheckBox("Tambahkan watermark")
+        self.wm_check.setChecked(True)
+        self.wm_purpose = QLineEdit()
+        self.wm_purpose.setPlaceholderText("mis. KYC Bank X")
+        self.wm_preview = QLabel()
+        self.wm_preview.setWordWrap(True)
+        self.wm_purpose.textChanged.connect(self._update_wm_label)
+        self.wm_check.toggled.connect(self._update_wm_label)
+
+        settings = QGroupBox("Pengaturan")
+        form = QFormLayout(settings)
+        form.addRow("Preset", self.preset_box)
+        form.addRow("Mode sensor", self.mode_box)
+        form.addRow(self.wm_check)
+        form.addRow("Tujuan", self.wm_purpose)
+        form.addRow(self.wm_preview)
+
+        self.box_list = QListWidget()
+        self.box_list.itemChanged.connect(self._list_item_changed)
+        boxes_group = QGroupBox("Kotak sensor (centang = disensor)")
+        bl = QVBoxLayout(boxes_group)
+        bl.addWidget(self.box_list)
+        hint = QLabel(
+            "Seret di gambar untuk menambah kotak. Geser kotak dengan mouse. Del = hapus."
+        )
+        hint.setWordWrap(True)
+        bl.addWidget(hint)
+
+        self.status = QLabel("Buka foto KTP milikmu untuk mulai. Tidak ada yang diunggah.")
+        self.status.setWordWrap(True)
+        self.status.setMinimumHeight(60)
+        self.export_btn = QPushButton("Ekspor hasil...")
+        self.export_btn.clicked.connect(self.choose_export)
+
+        side = QWidget()
+        sl = QVBoxLayout(side)
+        sl.addWidget(settings)
+        sl.addWidget(boxes_group, 1)
+        sl.addWidget(self.status)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(self.export_btn)
+        sl.addLayout(row)
+
+        splitter = QSplitter()
+        splitter.addWidget(self.canvas)
+        splitter.addWidget(side)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 0)
+        splitter.setCollapsible(0, False)
+        side.setMinimumWidth(300)
+        side.setMaximumWidth(400)
+        self.canvas.setMinimumWidth(480)
+        splitter.setSizes([860, 340])
+        self.setCentralWidget(splitter)
+        self._update_wm_label()
+
+    def showEvent(self, event) -> None:
+        # Di Windows ukuran awal kadang diabaikan saat jendela pertama kali muncul.
+        super().showEvent(event)
+        if self._initial_size is not None:
+            size = self._initial_size
+            self._initial_size = None
+            QTimer.singleShot(0, lambda: (self.resize(*size), self.canvas.fit()))
+
+    # --- helpers -------------------------------------------------------------------------
+    @property
+    def preset(self) -> Preset:
+        return PRESETS[self.preset_box.currentData()]
+
+    @property
+    def mode(self) -> Mode:
+        return Mode(self.mode_box.currentData())
+
+    def watermark(self) -> str | None:
+        if not self.wm_check.isChecked():
+            return None
+        purpose = self.wm_purpose.text().strip() or self.preset.default_purpose or "pengiriman"
+        return watermark_text(purpose, date.today())
+
+    def _update_wm_label(self) -> None:
+        wm = self.watermark()
+        self.wm_preview.setText(f"Teks: {wm}" if wm else "Tanpa watermark")
+
+    def set_status(self, text: str, level: str = "info") -> None:
+        colors = {"info": "#333", "ok": "#1b7f2a", "warn": "#b36b00", "error": "#c62828"}
+        self.status.setStyleSheet(
+            f"color: {colors[level]}; font-weight: {'bold' if level != 'info' else 'normal'};"
+        )
+        self.status.setText(text)
+
+    def _set_busy(self, busy: bool) -> None:
+        has_image = self.image is not None
+        for w in (self.act_export, self.export_btn, self.act_preview):
+            w.setEnabled(has_image and not busy)
+        self.act_open.setEnabled(not busy)
+
+    def _engine_get(self) -> OcrEngine:
+        if self._engine is None:
+            self._engine = self._engine_factory()
+        return self._engine
+
+    def _run(self, fn: Callable[[], Any], on_done: Callable[[Any], None]) -> None:
+        self._set_busy(True)
+
+        def done(result: Any) -> None:
+            self._set_busy(False)
+            on_done(result)
+
+        def failed(msg: str) -> None:
+            self._set_busy(False)
+            self.set_status(f"Gagal: {msg}", "error")
+
+        if not self._threaded:
+            try:
+                result = fn()
+            except Exception as e:
+                failed(f"{type(e).__name__}: {e}")
+            else:
+                done(result)
+            return
+        task = _Task(fn)
+        task.signals.done.connect(done)
+        task.signals.failed.connect(failed)
+        self._tasks.append(task)  # jaga referensi sampai selesai
+        task.signals.done.connect(lambda _=None, t=task: self._tasks.remove(t))
+        task.signals.failed.connect(lambda _=None, t=task: self._tasks.remove(t))
+        self._pool.start(task)
+
+    # --- alur utama ----------------------------------------------------------------------
+    def choose_image(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Buka foto KTP", "", OPEN_FILTER)
+        if path:
+            self.open_image(Path(path))
+
+    def open_image(self, path: Path) -> None:
+        try:
+            image = load_image(path)
+        except Exception as e:
+            self.set_status(f"Tidak bisa membuka {path.name}: {e}", "error")
+            return
+        self.source_path = path
+        self.image = image
+        self.analysis = None
+        self.last_verification = None
+        self.act_preview.setChecked(False)
+        self.canvas.set_image(image)
+        self.canvas.set_plan(RedactPlan())
+        self.set_status("Membaca teks (OCR lokal)...")
+        self._run(lambda: analyze(self._engine_get(), image), self._on_analysis)
+
+    def _on_analysis(self, analysis: Analysis) -> None:
+        self.analysis = analysis
+        self.apply_preset()
+        n = len(analysis.fields)
+        if any(f.key == "nik" for f in analysis.fields):
+            self.set_status(f"{n} kolom terdeteksi. Periksa kotaknya, lalu Ekspor.", "info")
+        else:
+            self.set_status(
+                "NIK tidak terdeteksi otomatis. Gambar kotak secara manual sebelum mengekspor.",
+                "warn",
+            )
+
+    def apply_preset(self) -> None:
+        if self.analysis is None:
+            return
+        manual = [i.current_box() for i in self.canvas.items_list() if i.box.key == "manual"]
+        plan = build_plan(self.analysis, self.preset, self.mode)
+        plan.boxes.extend(manual)
+        self.canvas.set_plan(plan)
+        self.wm_check.setChecked(self.preset.require_watermark or self.wm_check.isChecked())
+        self._update_wm_label()
+
+    def apply_mode(self) -> None:
+        for item in self.canvas.items_list():
+            item.box.mode = self.mode
+        self.canvas.boxes_changed.emit()
+
+    def _sync_list(self) -> None:
+        self._syncing = True
+        self.box_list.clear()
+        for idx, item in enumerate(self.canvas.items_list()):
+            b = item.box
+            li = QListWidgetItem(f"{b.label or b.key}  [{MODE_LABELS[b.mode]}]")
+            li.setFlags(li.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            li.setCheckState(Qt.CheckState.Checked if b.enabled else Qt.CheckState.Unchecked)
+            li.setData(Qt.ItemDataRole.UserRole, idx)
+            self.box_list.addItem(li)
+        self._syncing = False
+        self.canvas.refresh()
+        if self.act_preview.isChecked():
+            self._refresh_preview()
+
+    def _list_item_changed(self, li: QListWidgetItem) -> None:
+        if self._syncing:
+            return
+        items = self.canvas.items_list()
+        idx = li.data(Qt.ItemDataRole.UserRole)
+        if idx is not None and 0 <= idx < len(items):
+            items[idx].box.enabled = li.checkState() == Qt.CheckState.Checked
+            items[idx].refresh()
+            if self.act_preview.isChecked():
+                self._refresh_preview()
+
+    def rendered(self) -> Rendered:
+        assert self.image is not None
+        return render(self.image, self.canvas.plan(), self.watermark())
+
+    def toggle_preview(self, on: bool) -> None:
+        if self.image is None:
+            return
+        self.canvas.set_boxes_visible(not on)
+        self.canvas.draw_enabled = not on
+        if on:
+            self._refresh_preview()
+        else:
+            self.canvas.show_preview(self.image)
+
+    def _refresh_preview(self) -> None:
+        self.canvas.show_preview(self.rendered().final)
+
+    def choose_export(self) -> None:
+        if self.image is None:
+            return
+        default = ""
+        if self.source_path is not None:
+            default = str(self.source_path.with_name(f"{self.source_path.stem}_aman.png"))
+        path, _ = QFileDialog.getSaveFileName(self, "Simpan hasil", default, SAVE_FILTER)
+        if path:
+            self.export(Path(path))
+
+    def export(self, path: Path) -> None:
+        if self.image is None:
+            return
+        if self.source_path is not None and path.resolve() == self.source_path.resolve():
+            self.set_status("Tidak boleh menimpa gambar asli. Pilih nama file lain.", "error")
+            return
+        if self.analysis is None:
+            self.set_status("Tunggu OCR selesai sebelum mengekspor.", "warn")
+            return
+        rendered = self.rendered()
+        plan = self.canvas.plan()
+        analysis = self.analysis
+        expected = set(self.preset.redact_keys)
+        self.set_status("Memverifikasi hasil (OCR ulang)...")
+        self._run(
+            lambda: verify(self._engine_get(), rendered, analysis, plan, expected_keys=expected),
+            lambda result: self._after_verify(result, rendered, path),
+        )
+
+    def _after_verify(self, result: Verification, rendered: Rendered, path: Path) -> None:
+        self.last_verification = result
+        if result.critical:
+            self.set_status(result.summary(), "error")
+            answer = self.ask_save_anyway(result)
+            if not answer:
+                return
+        elif not result.ok:
+            self.set_status(result.summary(), "warn")
+        save_clean(rendered.final, path)
+        msg = f"Disimpan ke {path.name} (tanpa metadata)."
+        if result.ok:
+            self.set_status(f"AMAN: tidak ada NIK/data tersensor yang terbaca ulang. {msg}", "ok")
+        else:
+            self.status.setText(self.status.text() + f"\n{msg}")
+
+    def ask_save_anyway(self, result: Verification) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Critical)
+        box.setWindowTitle("Data masih terbaca!")
+        box.setText("NIK masih terbaca setelah disensor. Perbesar atau tambah kotak sensor.")
+        box.setDetailedText(result.summary())
+        save = box.addButton("Tetap simpan", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("Batal", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        return box.clickedButton() is save

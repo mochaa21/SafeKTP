@@ -6,7 +6,7 @@ SafeKTP adalah aplikasi desktop Python **100% offline** untuk menyensor foto/sca
 identitas Indonesia (KTP, KK, NPWP, SIM) **milik sendiri** sebelum dikirim ke pihak lain,
 misalnya untuk KYC fintech.
 
-> **Status:** tahap awal pengembangan (v0.0.x). CLI sudah bisa dipakai; GUI menyusul.
+> **Status:** tahap awal pengembangan (v0.0.x). CLI dan GUI sudah bisa dipakai dari source.
 
 ## Bukan alat ekstraksi data
 
@@ -38,6 +38,20 @@ kecuali memakai `--force`. Metadata (EXIF, GPS, info kamera) selalu dibuang. Nil
 terminal disamarkan (`99**********0001`) supaya aman untuk screenshot.
 
 Mode sensor: `black` (default, tidak bisa dipulihkan), `pixelate`, `blur` (dibuat kuat).
+
+## Cara pakai (GUI)
+
+```bash
+pip install -e ".[gui]"
+safektp-gui            # atau: python -m safektp.app ktp.jpg
+```
+
+1. **Buka gambar**: OCR berjalan lokal, kotak sensor muncul otomatis sesuai preset.
+2. Centang/hapus centang kolom di panel kanan, geser kotak dengan mouse, atau seret di area
+   kosong gambar untuk menggambar kotak baru. `Del` menghapus kotak terpilih.
+3. **Pratinjau hasil** menampilkan gambar persis seperti yang akan diekspor.
+4. **Ekspor**: hasil di-OCR ulang. Jika NIK masih terbaca, muncul peringatan merah dan file
+   tidak disimpan kecuali kamu memilih "Tetap simpan".
 
 ## Batasan jujur
 
