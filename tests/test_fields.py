@@ -144,3 +144,14 @@ def test_missing_value_does_not_grab_side_text() -> None:
     result, _ = gt_result(0)
     result.boxes = [b for b in result.boxes if b.text != ": KATOLIK" and "KATOLIK" not in b.text]
     assert "agama" not in field_map(detect_fields(result, today=TODAY))
+
+
+def test_fullwidth_colon_is_stripped() -> None:
+    boxes = [
+        OcrBox.from_rect("Alamat", 0.9, 27, 303, 103, 326),
+        OcrBox.from_rect("\uff1aJL. CONTOH NO. 5", 0.9, 249, 304, 540, 324),
+    ]
+    fm = field_map(detect_fields(OcrResult("x", boxes), today=TODAY))
+    assert fm["alamat"].value_text == "JL. CONTOH NO. 5"
+    merged = OcrBox.from_rect("Nama\uff1aSITI", 0.9, 30, 166, 300, 190)
+    assert field_map(detect_fields(OcrResult("x", [merged])))["nama"].value_text == "SITI"

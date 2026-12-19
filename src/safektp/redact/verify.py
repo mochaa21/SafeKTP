@@ -19,7 +19,7 @@ from difflib import SequenceMatcher
 
 from PIL import Image
 
-from safektp.detect.fields import DetectedField
+from safektp.detect.fields import COLONS, DetectedField
 from safektp.detect.nik import find_niks, normalize_ocr
 from safektp.ocr.engine import OcrEngine, OcrResult
 
@@ -114,7 +114,7 @@ def find_leaks(
         if partial:
             leaks.append(Leak("nik_partial", partial, box.bbox, "nik"))
             continue
-        box_norm = _norm(text).lstrip(":")
+        box_norm = _norm(text).lstrip(COLONS)
         for f in secrets:
             if f.key == "nik":
                 continue

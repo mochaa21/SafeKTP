@@ -14,6 +14,7 @@ output tidak ditulis kecuali memakai --force).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import sys
 from datetime import date, datetime
@@ -85,7 +86,17 @@ def _fail(msg: str) -> int:
     return 1
 
 
+def _safe_console() -> None:
+    """Jangan crash karena encoding konsol (mis. cp1252 di Windows): ganti karakter asing."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(ValueError, OSError):
+                reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_console()
     args = _parse_args(argv)
     src: Path = args.input
     if not src.is_file():

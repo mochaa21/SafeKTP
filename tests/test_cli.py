@@ -120,3 +120,19 @@ def test_plan_without_nik_box_fails_verification(ktp_file, engine, tmp_path) -> 
     assert not out.exists()
     assert main([*args, "--plan", str(plan_path), "--force"]) == 0
     assert out.exists()
+
+
+def test_cli_survives_cp1252_console(ktp_file, monkeypatch) -> None:
+    """Konsol Windows cp1252 tidak boleh membuat CLI crash saat mencetak teks Unicode."""
+    import io
+    import sys
+
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stdout", stream)
+    from safektp.cli import _safe_console
+
+    _safe_console()
+    print("nilai \uff1a JL. CONTOH")
+    stream.flush()
+    assert b"JL. CONTOH" in raw.getvalue()

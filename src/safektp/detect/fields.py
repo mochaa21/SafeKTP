@@ -54,6 +54,10 @@ MAX_FIRST_GAP_WIDTH = 0.3
 # Toleransi beda posisi vertikal (setelah koreksi miring), dalam kelipatan tinggi baris.
 ROW_TOLERANCE = 0.6
 
+# Titik dua biasa dan varian Unicode yang kadang dikeluarkan OCR (lebar penuh, rasio).
+COLONS = ":\uff1a\u2236"
+
+_COLON_TO_ASCII = str.maketrans({c: ":" for c in COLONS})
 _LABEL_CHAR_FIX = str.maketrans({"1": "I", "l": "I", "|": "I", "!": "I", "0": "O"})
 
 
@@ -95,7 +99,7 @@ def match_label(text: str) -> tuple[str, int] | None:
     Mengembalikan ``(key, n)`` dengan ``n`` = jumlah karakter asli yang termasuk label (sebelum
     titik dua/nilai), atau ``None`` jika bukan label.
     """
-    head, colon, _ = text.partition(":")
+    head, colon, _ = text.translate(_COLON_TO_ASCII).partition(":")
     candidates = [head] if colon else [text]
     best: tuple[float, str, int] | None = None
     for cand in candidates:
@@ -144,7 +148,7 @@ def _split_box(box: OcrBox, n_label_chars: int) -> OcrBox | None:
     """Potong kotak gabungan ``label : nilai`` dan kembalikan bagian nilainya."""
     text = box.text
     rest = text[n_label_chars:]
-    stripped = rest.lstrip(" :")
+    stripped = rest.lstrip(" " + COLONS)
     if not stripped.strip():
         return None
     start = len(text) - len(stripped)
@@ -156,7 +160,7 @@ def _split_box(box: OcrBox, n_label_chars: int) -> OcrBox | None:
 
 
 def _clean_value(text: str) -> str:
-    return text.strip().lstrip(":;").strip()
+    return text.strip().lstrip(COLONS + ";").strip()
 
 
 def detect_fields(result: OcrResult, today: date | None = None) -> list[DetectedField]:
