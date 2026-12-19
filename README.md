@@ -6,13 +6,46 @@ SafeKTP adalah aplikasi desktop Python **100% offline** untuk menyensor foto/sca
 identitas Indonesia (KTP, KK, NPWP, SIM) **milik sendiri** sebelum dikirim ke pihak lain,
 misalnya untuk KYC fintech.
 
-> **Status:** tahap awal pengembangan (v0.0.x). Belum ada GUI/CLI yang bisa dipakai.
+> **Status:** tahap awal pengembangan (v0.0.x). CLI sudah bisa dipakai; GUI menyusul.
 
 ## Bukan alat ekstraksi data
 
 SafeKTP dibuat untuk **melindungi dokumen milikmu sendiri** dari penyalahgunaan (pinjol ilegal,
 KYC palsu, dsb). SafeKTP **bukan** alat untuk mengambil atau mengumpulkan data identitas orang
 lain. Jangan gunakan untuk dokumen yang bukan milikmu atau tanpa izin pemiliknya.
+
+## Cara pakai (CLI)
+
+```bash
+pip install -e ".[rapidocr]"
+
+# Preset KYC: NIK, nama, TTL tetap terlihat; alamat dll disensor; watermark wajib
+safektp ktp.jpg --watermark "Bank X"
+
+# Sensor semuanya kecuali label kolom
+safektp ktp.jpg --preset maksimal -o ktp_aman.png
+
+# Pilih kolom sendiri dan mode sensor
+safektp ktp.jpg --preset kustom --fields nik,alamat,rt_rw --mode pixelate
+
+# Simpan kotak sensor ke JSON, edit manual, lalu pakai lagi
+safektp ktp.jpg --save-plan kotak.json
+safektp ktp.jpg --plan kotak.json
+```
+
+Setiap hasil di-OCR ulang. Jika NIK masih terbaca, output **tidak ditulis** (kode keluar 2)
+kecuali memakai `--force`. Metadata (EXIF, GPS, info kamera) selalu dibuang. Nilai kolom di
+terminal disamarkan (`99**********0001`) supaya aman untuk screenshot.
+
+Mode sensor: `black` (default, tidak bisa dipulihkan), `pixelate`, `blur` (dibuat kuat).
+
+## Batasan jujur
+
+- OCR bisa salah atau melewatkan teks. **Selalu periksa hasilnya sebelum dikirim.**
+- Watermark sengaja melintasi seluruh kartu. Manusia tetap bisa membacanya, tetapi sistem OCR
+  otomatis milik penerima bisa gagal membaca NIK yang dibiarkan terlihat. Jika penerima memakai
+  OCR, turunkan kepekatannya: `--watermark-opacity 0.2`.
+- Foto wajah belum disensor otomatis (direncanakan di v0.2).
 
 ## Data sintetis saja
 

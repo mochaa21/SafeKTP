@@ -64,6 +64,10 @@ class VerifyReport:
         return "\n".join(lines)
 
 
+def _overlap(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
 def _norm(s: str) -> str:
     return "".join(s.upper().split())
 
@@ -72,19 +76,23 @@ def find_leaks(
     result: OcrResult,
     secrets: list[DetectedField] | None = None,
     today: date | None = None,
+    *,
+    check_nik: bool = True,
 ) -> list[Leak]:
     """Cari kebocoran pada hasil OCR gambar yang sudah disensor.
 
     Args:
         result: OCR dari gambar hasil sensor.
         secrets: kolom yang seharusnya tidak terbaca lagi (kolom yang disensor).
+        check_nik: laporkan NIK utuh yang terbaca. Matikan hanya jika NIK memang sengaja
+            tidak disensor (mis. preset KYC yang mewajibkan NIK terlihat).
     """
     leaks: list[Leak] = []
     secrets = secrets or []
     secret_niks = {f.value_text for f in secrets if f.key == "nik"}
     for box in result.boxes:
         text = box.text
-        niks = find_niks(text, today=today)
+        niks = find_niks(text, today=today) if check_nik else []
         for m in niks:
             leaks.append(Leak("nik", m.info.nik, box.bbox, "nik"))
         if niks:
@@ -110,6 +118,10 @@ def find_leaks(
         for f in secrets:
             if f.key == "nik":
                 continue
+            # Nilai hanya dianggap bocor jika terbaca di lokasi kolom itu sendiri; teks mirip di
+            # tempat lain (mis. kop "KAB. SAMPEL" vs kecamatan "KEC. SAMPEL") bukan kebocoran.
+            if f.value_boxes and not any(_overlap(box.bbox, v.bbox) for v in f.value_boxes):
+                continue
             target = _norm(f.value_text)
             if len(target) < MIN_VALUE_LEN or len(box_norm) < MIN_VALUE_LEN:
                 continue
@@ -125,7 +137,9 @@ def verify_redaction(
     image: Image.Image,
     secrets: list[DetectedField] | None = None,
     today: date | None = None,
+    *,
+    check_nik: bool = True,
 ) -> VerifyReport:
     """OCR ulang ``image`` dan laporkan kebocoran."""
     result = engine.recognize(image)
-    return VerifyReport(find_leaks(result, secrets, today), result)
+    return VerifyReport(find_leaks(result, secrets, today, check_nik=check_nik), result)

@@ -1,0 +1,77 @@
+"""Preset sensor.
+
+- ``kyc``      : untuk dikirim ke fintech/bank yang wajib melihat identitas. NIK, nama, TTL, dan
+                 jenis kelamin tetap terlihat; data lain disensor; watermark wajib.
+- ``maksimal`` : sensor semua teks kecuali label kolom (dokumen tetap dikenali sebagai KTP).
+- ``kustom``   : pengguna memilih sendiri kolom yang disensor.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from safektp.detect.fields import LABELS
+
+
+@dataclass(frozen=True)
+class Preset:
+    name: str
+    title: str
+    description: str
+    redact_keys: frozenset[str]
+    redact_other_text: bool = False  # sensor juga teks yang bukan kolom (kop, tempat terbit)
+    require_watermark: bool = False
+    default_purpose: str = ""
+
+
+ALL_KEYS = frozenset(LABELS)
+KYC_VISIBLE = frozenset({"nik", "nama", "ttl", "jenis_kelamin", "berlaku"})
+
+PRESETS: dict[str, Preset] = {
+    "kyc": Preset(
+        "kyc",
+        "Kirim untuk KYC fintech",
+        "NIK, nama, TTL tetap terlihat; alamat dan data lain disensor; watermark wajib.",
+        ALL_KEYS - KYC_VISIBLE,
+        require_watermark=True,
+        default_purpose="verifikasi KYC",
+    ),
+    "maksimal": Preset(
+        "maksimal",
+        "Maksimal",
+        "Semua isi disensor, hanya label kolom yang tersisa.",
+        ALL_KEYS,
+        redact_other_text=True,
+    ),
+    "kustom": Preset(
+        "kustom",
+        "Kustom",
+        "Pilih sendiri kolom yang disensor (default: NIK).",
+        frozenset({"nik"}),
+    ),
+}
+DEFAULT_PRESET = "kyc"
+
+
+def get_preset(name: str, keys: set[str] | None = None) -> Preset:
+    """Ambil preset. Untuk ``kustom``, ``keys`` menggantikan kolom default."""
+    try:
+        preset = PRESETS[name]
+    except KeyError as e:
+        raise ValueError(f"preset tidak dikenal: {name!r}; pilihan: {sorted(PRESETS)}") from e
+    if keys is not None:
+        unknown = set(keys) - ALL_KEYS
+        if unknown:
+            raise ValueError(f"kolom tidak dikenal: {sorted(unknown)}; pilihan: {sorted(ALL_KEYS)}")
+        if name != "kustom":
+            raise ValueError("pilihan kolom hanya untuk preset 'kustom'")
+        preset = Preset(
+            preset.name,
+            preset.title,
+            preset.description,
+            frozenset(keys),
+            preset.redact_other_text,
+            preset.require_watermark,
+            preset.default_purpose,
+        )
+    return preset

@@ -17,7 +17,8 @@ NIK = render_ktp(0)[1].nik
 
 
 def secret(key: str, value: str) -> DetectedField:
-    return DetectedField(key, key, value, [OcrBox.from_rect(value, 1, 0, 0, 10, 10)])
+    # kotak kolom menutupi seluruh area tes supaya pengecekan lokasi selalu cocok
+    return DetectedField(key, key, value, [OcrBox.from_rect(value, 1, 0, 0, 1000, 1000)])
 
 
 def ocr(*texts: str) -> OcrResult:
@@ -53,6 +54,16 @@ def test_short_digit_runs_are_not_partial_leaks() -> None:
 def test_value_leak_fuzzy() -> None:
     leaks = find_leaks(ocr(": SlTI RAHAYU"), [secret("nama", "SITI RAHAYU")], TODAY)
     assert [(lk.kind, lk.key) for lk in leaks] == [("value", "nama")]
+
+
+def test_similar_text_elsewhere_is_not_a_value_leak() -> None:
+    kec = DetectedField(
+        "kecamatan", "Kecamatan", "KEC. SAMPEL", [OcrBox.from_rect("x", 1, 260, 400, 430, 425)]
+    )
+    header = OcrResult("x", [OcrBox.from_rect("KAB. SAMPEL", 0.9, 400, 57, 610, 83)])
+    assert find_leaks(header, [kec], TODAY) == []
+    same_place = OcrResult("x", [OcrBox.from_rect(": KEC. SAMPEL", 0.9, 255, 402, 432, 424)])
+    assert [lk.key for lk in find_leaks(same_place, [kec], TODAY)] == ["kecamatan"]
 
 
 def test_short_values_ignored() -> None:
