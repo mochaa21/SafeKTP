@@ -12,7 +12,7 @@ Rilis MVP pertama. Semua berjalan 100% offline di Windows.
 - OCR lokal (RapidOCR/ONNX) dan deteksi kolom KTP: NIK, nama, TTL, alamat, RT/RW, dll.
 - Validasi NIK (kode wilayah, tanggal lahir, perempuan +40) dan koreksi salah baca O/0, I/1.
 - Sensor per kotak: hitam solid (default), blur kuat, pixelate. Hasil diratakan.
-- Watermark diagonal "Untuk keperluan: <tujuan> - <tanggal>" dengan kepekatan bisa diatur.
+- Watermark diagonal `Untuk keperluan: <tujuan> - <tanggal>` dengan kepekatan bisa diatur.
 - Metadata (EXIF, GPS, info kamera) dibuang saat ekspor.
 - Verifikasi pasca-sensor: OCR ulang; jika NIK masih terbaca, muncul peringatan merah.
 - Preset: Kirim untuk KYC fintech, Maksimal, Kustom.
