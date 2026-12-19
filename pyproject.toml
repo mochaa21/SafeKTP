@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "safektp"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Sensor foto/scan dokumen identitas milik sendiri (KTP, KK, NPWP, SIM) secara 100% offline."
 readme = "README.md"
 license = "MIT"
@@ -41,6 +41,9 @@ safektp = "safektp.cli:main"
 
 [project.gui-scripts]
 safektp-gui = "safektp.app:main"
+
+[tool.hatch.version]
+path = "src/safektp/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/safektp"]

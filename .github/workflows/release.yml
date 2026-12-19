@@ -1,0 +1,49 @@
+name: Release
+
+# Push tag versi (mis. `git tag v0.1.0 && git push origin v0.1.0`) untuk membangun .exe
+# Windows. Hasilnya dibuat sebagai DRAFT release: periksa dulu, lalu klik "Publish" di GitHub.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pastikan tag sama dengan versi paket
+        shell: bash
+        run: |
+          v=$(python -c "import re;print(re.search(r'__version__ = \"(.+)\"', open('src/safektp/__init__.py').read()).group(1))")
+          echo "versi paket: $v, tag: $GITHUB_REF_NAME"
+          test "v$v" = "$GITHUB_REF_NAME"
+      - run: pip install -e ".[gui]" pyinstaller
+      - run: python tools/make_icon.py build/safektp.ico
+      - run: pyinstaller packaging/safektp.spec --noconfirm --distpath dist --workpath build/pyi
+      - name: Uji .exe pada KTP sintetis
+        shell: bash
+        run: |
+          python tools/make_synthetic_ktp.py --count 1 --out smoke
+          dist/SafeKTP/safektp-cli.exe smoke/ktp_sintetis_0000.png --preset maksimal -o smoke/hasil.png
+          test -f smoke/hasil.png
+      - name: Zip dan checksum
+        shell: pwsh
+        run: |
+          $name = "SafeKTP-$env:GITHUB_REF_NAME-windows-x64.zip"
+          Copy-Item README.md, LICENSE, PRIVACY.md dist/SafeKTP/
+          Compress-Archive -Path dist/SafeKTP -DestinationPath $name
+          (Get-FileHash $name -Algorithm SHA256).Hash.ToLower() + "  " + $name | Out-File -Encoding ascii "$name.sha256"
+      - name: Buat draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" SafeKTP-*.zip SafeKTP-*.zip.sha256 \
+            --title "SafeKTP $GITHUB_REF_NAME" --notes-file CHANGELOG.md --draft

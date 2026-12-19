@@ -15,7 +15,9 @@ diizinkan lewat ``allow_download=True`` (sekali saat setup model EasyOCR).
 
 from __future__ import annotations
 
+import importlib
 import math
+import sys
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
@@ -116,6 +118,21 @@ def _quad(points: Sequence[Sequence[float]]) -> tuple[Point, Point, Point, Point
     return (p[0], p[1], p[2], p[3])
 
 
+def _alias_rapidocr_submodules() -> None:
+    """RapidOCR 1.2.x memuat submodul lewat nama level atas (``ch_ppocr_v3_det``) dengan
+    mengubah ``sys.path``. Di dalam ``.exe`` PyInstaller cara itu gagal, jadi daftarkan alias
+    ke submodul paketnya. Tidak berpengaruh saat berjalan dari source.
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    for name in ("ch_ppocr_v2_cls", "ch_ppocr_v3_det", "ch_ppocr_v3_rec"):
+        if name not in sys.modules:
+            try:
+                sys.modules[name] = importlib.import_module(f"rapidocr_onnxruntime.{name}")
+            except ImportError:
+                continue
+
+
 class RapidOcrEngine(OcrEngine):
     name = "rapidocr"
 
@@ -124,6 +141,7 @@ class RapidOcrEngine(OcrEngine):
             from rapidocr_onnxruntime import RapidOCR
         except ImportError as e:
             raise EngineUnavailable("pip install safektp[rapidocr]") from e
+        _alias_rapidocr_submodules()
         self._ocr = RapidOCR(**kwargs)
 
     def _run(self, bgr: np.ndarray) -> list[OcrBox]:

@@ -2,23 +2,84 @@
 
 > Kirim KTP tanpa deg-degan. Semua diproses di laptopmu, tidak ada yang diunggah.
 
-SafeKTP adalah aplikasi desktop Python **100% offline** untuk menyensor foto/scan dokumen
-identitas Indonesia (KTP, KK, NPWP, SIM) **milik sendiri** sebelum dikirim ke pihak lain,
-misalnya untuk KYC fintech.
+![Demo SafeKTP pada KTP sintetis](docs/screenshots/demo.gif)
 
-> **Status:** tahap awal pengembangan (v0.0.x). CLI dan GUI sudah bisa dipakai dari source.
+SafeKTP adalah aplikasi desktop **100% offline** untuk menyensor foto/scan KTP **milik sendiri**
+sebelum dikirim ke pihak lain, misalnya untuk verifikasi KYC fintech, sewa kos, atau
+pendaftaran. Semua gambar di repo ini adalah **KTP sintetis** dengan data fiktif.
 
-## Bukan alat ekstraksi data
+## Masalah
 
-SafeKTP dibuat untuk **melindungi dokumen milikmu sendiri** dari penyalahgunaan (pinjol ilegal,
-KYC palsu, dsb). SafeKTP **bukan** alat untuk mengambil atau mengumpulkan data identitas orang
-lain. Jangan gunakan untuk dokumen yang bukan milikmu atau tanpa izin pemiliknya.
+Foto KTP yang beredar di chat dan email adalah bahan utama penyalahgunaan identitas: pinjol
+ilegal atas nama orang lain, akun KYC palsu, hingga penipuan. Sekali terkirim, kamu tidak
+bisa menariknya kembali. Alat sensor *online* justru meminta kamu mengunggah dokumen paling
+sensitif ke server orang lain.
 
-## Cara pakai (CLI)
+SafeKTP membantu kamu mengirim **seperlunya saja**: tutup data yang tidak dibutuhkan penerima,
+beri watermark tujuan dan tanggal supaya salinan tidak bisa dipakai ulang, dan buang metadata
+foto (lokasi GPS, info kamera), semuanya tanpa koneksi internet.
+
+![Sebelum dan sesudah](docs/screenshots/before_after.png)
+
+## Fitur
+
+- **OCR lokal** (RapidOCR/ONNX): kolom NIK, nama, TTL, alamat, RT/RW, kel/desa, kecamatan, dll.
+  ditemukan otomatis, termasuk pada foto miring, gelap, atau buram ringan.
+- **Validasi NIK**: kode wilayah, tanggal lahir (perempuan +40), nomor urut, plus koreksi salah
+  baca OCR (`O`→`0`, `I`/`l`→`1`).
+- **Sensor per kotak**: hitam solid (default, tidak bisa dipulihkan), blur kuat, pixelate.
+  Hasil diratakan menjadi satu gambar baru.
+- **Watermark** diagonal: `Untuk keperluan: <tujuan> - <tanggal>`.
+- **Hapus metadata** EXIF/GPS/info kamera saat ekspor.
+- **Verifikasi pasca-sensor**: hasil di-OCR ulang; jika NIK masih terbaca muncul peringatan merah
+  dan file tidak disimpan kecuali kamu memaksanya.
+- **Preset**: *Kirim untuk KYC fintech* (NIK, nama, TTL tetap terlihat; sisanya disensor;
+  watermark wajib), *Maksimal* (semua isi disensor), *Kustom*.
+- **GUI** dengan pratinjau, kotak yang bisa dicentang/digeser/digambar, drag-and-drop; dan **CLI**.
+
+### Kenapa 100% offline?
+
+Dokumen identitas tidak boleh meninggalkan perangkatmu hanya untuk disensor. SafeKTP tidak
+punya kode jaringan, tidak ada telemetri, dan model OCR sudah ikut di dalam aplikasi. Lihat
+[PRIVACY.md](PRIVACY.md).
+
+## Instalasi
+
+**Windows (.exe):** unduh `SafeKTP-v0.1.0-windows-x64.zip` dari halaman
+[Releases](../../releases), ekstrak, lalu jalankan `SafeKTP.exe`. Ukurannya sekitar 110 MB
+terkompresi karena model OCR dibundel. Cocokkan checksum dengan file `.sha256`.
+
+**Dari source (Python 3.11+):**
 
 ```bash
-pip install -e ".[rapidocr]"
+git clone <repo ini> && cd SafeKTP
+python -m venv .venv
+.venv/Scripts/activate          # Linux/macOS: source .venv/bin/activate
+pip install -e ".[gui]"
+```
 
+## Cara pakai
+
+### GUI
+
+```bash
+safektp-gui                     # atau: python -m safektp.app ktp.jpg
+```
+
+![Tampilan GUI](docs/screenshots/gui.png)
+
+1. **Buka** atau seret foto KTP ke jendela. OCR berjalan lokal dan kotak sensor muncul sesuai preset.
+2. Centang/hapus centang kolom di panel kanan, geser kotak dengan mouse, atau seret di area
+   kosong gambar untuk menggambar kotak baru. `Del` menghapus kotak terpilih.
+3. Isi **Tujuan** watermark dan atur kepekatannya.
+4. **Pratinjau hasil** menampilkan gambar persis seperti yang akan diekspor.
+5. **Ekspor**: hasil di-OCR ulang sebelum disimpan.
+
+### CLI
+
+Dari source perintahnya `safektp`; di paket Windows namanya `safektp-cli.exe`.
+
+```bash
 # Preset KYC: NIK, nama, TTL tetap terlihat; alamat dll disensor; watermark wajib
 safektp ktp.jpg --watermark "Bank X"
 
@@ -33,87 +94,99 @@ safektp ktp.jpg --save-plan kotak.json
 safektp ktp.jpg --plan kotak.json
 ```
 
-Setiap hasil di-OCR ulang. Jika NIK masih terbaca, output **tidak ditulis** (kode keluar 2)
-kecuali memakai `--force`. Metadata (EXIF, GPS, info kamera) selalu dibuang. Nilai kolom di
-terminal disamarkan (`99**********0001`) supaya aman untuk screenshot.
+Kode keluar `2` berarti NIK masih terbaca setelah sensor dan output tidak ditulis (pakai
+`--force` untuk tetap menulis). Nilai kolom di terminal disamarkan (`99**********0001`)
+supaya aman untuk screenshot.
 
-Mode sensor: `black` (default, tidak bisa dipulihkan), `pixelate`, `blur` (dibuat kuat).
+## Cara kerja
 
-## Cara pakai (GUI)
-
-```bash
-pip install -e ".[gui]"
-safektp-gui            # atau: python -m safektp.app ktp.jpg
+```mermaid
+flowchart LR
+    A[Foto KTP] --> B[OCR lokal]
+    B --> C[Deteksi kolom + validasi NIK]
+    C --> D[Kotak sensor sesuai preset]
+    D --> E[Sensor + watermark]
+    E --> F{OCR ulang:<br/>NIK terbaca?}
+    F -->|tidak| G[Simpan tanpa metadata]
+    F -->|ya| H[Peringatan merah]
 ```
 
-1. **Buka gambar**: OCR berjalan lokal, kotak sensor muncul otomatis sesuai preset.
-2. Centang/hapus centang kolom di panel kanan, geser kotak dengan mouse, atau seret di area
-   kosong gambar untuk menggambar kotak baru. `Del` menghapus kotak terpilih.
-3. **Pratinjau hasil** menampilkan gambar persis seperti yang akan diekspor.
-4. **Ekspor**: hasil di-OCR ulang. Jika NIK masih terbaca, muncul peringatan merah dan file
-   tidak disimpan kecuali kamu memilih "Tetap simpan".
+Detail modul: [docs/architecture.md](docs/architecture.md).
+
+### Hasil pada set sintetis
+
+| Metrik | Hasil | Target |
+|---|---|---|
+| Recall deteksi NIK | **100%** | >= 95% |
+| Lolos sensor (NIK terbaca ulang setelah sensor) | **0%** | 0% |
+
+Diukur pada 105 gambar KTP sintetis (bersih, miring, gelap, blur, resolusi rendah, noise, dan
+gabungan berat). Detail: [docs/evaluation.md](docs/evaluation.md). Perbandingan engine OCR:
+[docs/benchmark-ocr.md](docs/benchmark-ocr.md).
 
 ## Batasan jujur
 
-- OCR bisa salah atau melewatkan teks. **Selalu periksa hasilnya sebelum dikirim.**
+- **OCR bisa salah atau melewatkan teks. Selalu periksa pratinjau sebelum mengirim.**
+- Angka di atas diukur pada KTP sintetis yang lebih bersih daripada foto asli (tanpa hologram,
+  pantulan, lipatan). Anggap sebagai batas atas.
 - Watermark sengaja melintasi seluruh kartu. Manusia tetap bisa membacanya, tetapi sistem OCR
   otomatis milik penerima bisa gagal membaca NIK yang dibiarkan terlihat. Jika penerima memakai
-  OCR, turunkan kepekatannya: `--watermark-opacity 0.2`.
-- Foto wajah belum disensor otomatis (direncanakan di v0.2).
+  OCR, turunkan kepekatannya (slider di GUI, atau `--watermark-opacity 0.2`).
+- Foto wajah belum disensor otomatis (v0.2). Gambar kotak manual jika perlu.
+- Saat ini hanya KTP; KK, NPWP, SIM menyusul.
 
-## Data sintetis saja
+## Bukan alat ekstraksi data
 
-Repo ini tidak pernah berisi dokumen asli. Semua tes memakai KTP fiktif dari
-`tools/make_synthetic_ktp.py`: nama karangan dan NIK berkode provinsi `99` (tidak dipakai
-provinsi mana pun). Semua file gambar/PDF diblokir oleh `.gitignore`, pre-commit, dan CI.
+SafeKTP dibuat untuk **melindungi dokumen milikmu sendiri**. SafeKTP **bukan** alat untuk
+mengambil atau mengumpulkan data identitas orang lain. Jangan gunakan pada dokumen yang bukan
+milikmu atau tanpa izin pemiliknya.
 
-## Pengembangan
+## Privasi dan keamanan
+
+- Tidak ada jaringan, tidak ada telemetri ([PRIVACY.md](PRIVACY.md)).
+- Gambar asli tidak pernah ditimpa atau disalin ke output.
+- Repo ini tidak berisi dokumen asli: semua gambar/PDF diblokir oleh `.gitignore`, pre-commit,
+  dan CI, kecuali gambar sintetis di `docs/screenshots/`. Data uji memakai NIK berkode provinsi
+  `99` yang tidak dipakai provinsi mana pun.
+
+## Kontribusi
 
 ```bash
-python -m venv .venv
-.venv/Scripts/activate        # Windows  (Linux/macOS: source .venv/bin/activate)
-pip install -e ".[dev,test-gui]"   # test-gui opsional: tes GUI (PySide6 + pytest-qt)
-pytest
+pip install -e ".[dev,test-gui,rapidocr]"
+pre-commit install
+pytest                          # tes OCR otomatis dilewati jika engine tidak terpasang
 ruff check . && ruff format --check .
 ```
 
-### Data sintetis
+Alat bantu (semuanya memakai data sintetis):
 
 ```bash
 python tools/make_synthetic_ktp.py --count 20 --augment --out tests/fixtures/generated
-```
-
-### Engine OCR
-
-Engine dipasang terpisah supaya instalasi inti ringan:
-
-```bash
-pip install -e ".[rapidocr]"     # RapidOCR (ONNX), default
-pip install -e ".[easyocr]"      # EasyOCR (PyTorch, besar)
-pip install -e ".[tesseract]"    # butuh program tesseract + data bahasa `ind`
-```
-
-```python
-from safektp.ocr.engine import get_engine
-
-result = get_engine("rapidocr").recognize("ktp_sintetis_0000.png")
-for box in result.boxes:
-    print(box.text, box.confidence, box.bbox)
-```
-
-EasyOCR tidak pernah mengunduh model diam-diam. Untuk setup dev pertama kali:
-`get_engine("easyocr", allow_download=True)`.
-
-### Benchmark OCR
-
-```bash
 python tools/benchmark_ocr.py --engines rapidocr easyocr --count 10
+python tools/eval_pipeline.py --count 15
+python tools/make_readme_assets.py
 ```
 
-Hasil terakhir: [docs/benchmark-ocr.md](docs/benchmark-ocr.md).
+Membangun `.exe` Windows:
 
-Lihat [PRIVACY.md](PRIVACY.md) dan [SPEC-SafeKTP.md](SPEC-SafeKTP.md).
+```bash
+pip install pyinstaller
+python tools/make_icon.py build/safektp.ico
+pyinstaller packaging/safektp.spec --noconfirm
+```
+
+Rilis: push tag `vX.Y.Z` (harus sama dengan `__version__`). GitHub Actions membangun `.exe`,
+mengujinya pada KTP sintetis, dan membuat **draft** release untuk ditinjau.
+
+**Jangan pernah** melampirkan foto KTP asli di issue atau pull request.
+
+## Roadmap
+
+- v0.2: PDF (PyMuPDF), batch satu folder, deteksi & sensor foto wajah.
+- Dukungan KK, NPWP, SIM, paspor.
+- Pemindai teks bebas (nomor HP, email, rekening) untuk screenshot chat.
+- Bahasa UI Inggris.
 
 ## Lisensi
 
-MIT
+[MIT](LICENSE)

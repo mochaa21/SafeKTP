@@ -1,0 +1,64 @@
+{
+  "count": 15,
+  "seed": 5000,
+  "engine": "rapidocr",
+  "seconds": 233.1100357999967,
+  "variants": {
+    "clean": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 15
+    },
+    "rotate": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 0
+    },
+    "dark": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 15
+    },
+    "blur": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 15
+    },
+    "lowres": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 15
+    },
+    "noise": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 15
+    },
+    "berat": {
+      "n": 15,
+      "nik_recall": 1.0,
+      "leak_rate": 0.0,
+      "gt_uncovered": 0.0,
+      "gt_n": 0
+    }
+  },
+  "overall": {
+    "n": 105,
+    "nik_recall": 1.0,
+    "leak_rate": 0.0,
+    "gt_uncovered": 0.0,
+    "gt_n": 75
+  }
+}
