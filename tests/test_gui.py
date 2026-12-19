@@ -6,7 +6,8 @@ import pytest
 pytest.importorskip("PySide6")
 
 from PIL import Image
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QMimeData, QPoint, QPointF, QSettings, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDropEvent
 
 from make_synthetic_ktp import render_ktp
 from safektp.ocr.engine import OcrBox, OcrEngine
@@ -43,12 +44,19 @@ def ktp(tmp_path):
     return path, img, rec
 
 
-def make_window(qtbot, ktp, leak=False) -> MainWindow:
+def isolated_settings(tmp_path) -> QSettings:
+    """Pengaturan di file sementara: tes tidak menyentuh registry/pengaturan pengguna."""
+    return QSettings(str(tmp_path / "safektp.ini"), QSettings.Format.IniFormat)
+
+
+def make_window(qtbot, ktp, leak=False, settings=None, open_image=True) -> MainWindow:
     path, img, rec = ktp
     engine = FakeEngine(img, rec, leak)
-    win = MainWindow(engine_factory=lambda: engine, threaded=False)
+    settings = settings or isolated_settings(path.parent)
+    win = MainWindow(engine_factory=lambda: engine, threaded=False, qsettings=settings)
     qtbot.addWidget(win)
-    win.open_image(path)
+    if open_image:
+        win.open_image(path)
     return win
 
 
@@ -160,3 +168,95 @@ def test_watermark_label(qtbot, ktp) -> None:
     assert "Untuk keperluan: KYC Bank Contoh" in win.wm_preview.text()
     win.wm_check.setChecked(False)
     assert win.watermark() is None
+
+
+def test_settings_persist_between_sessions(qtbot, ktp) -> None:
+    settings = isolated_settings(ktp[0].parent)
+    win = make_window(qtbot, ktp, settings=settings)
+    win.preset_box.setCurrentIndex(win.preset_box.findData("maksimal"))
+    win.mode_box.setCurrentIndex(win.mode_box.findData("pixelate"))
+    win.wm_purpose.setText("Sewa Kos Contoh")
+    win.wm_opacity.setValue(20)
+    win.close()
+    again = make_window(qtbot, ktp, settings=settings, open_image=False)
+    assert again.preset.name == "maksimal"
+    assert again.mode.value == "pixelate"
+    assert again.wm_purpose.text() == "Sewa Kos Contoh"
+    assert again.wm_opacity.value() == 20
+    assert again.settings.last_dir == str(ktp[0].parent)
+
+
+def test_corrupt_settings_fall_back_to_defaults(qtbot, ktp) -> None:
+    settings = isolated_settings(ktp[0].parent)
+    settings.setValue("preset", "tidak-ada")
+    settings.setValue("mode", "laser")
+    settings.setValue("opacity", "abc")
+    win = make_window(qtbot, ktp, settings=settings, open_image=False)
+    assert win.preset.name == "kyc" and win.mode.value == "black"
+    assert win.wm_opacity.value() == 35
+
+
+def _mime(path) -> QMimeData:
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(path))])
+    return mime
+
+
+def test_drag_and_drop_opens_image(qtbot, ktp, tmp_path) -> None:
+    win = make_window(qtbot, ktp, open_image=False)
+    mime = _mime(ktp[0])
+    enter = QDragEnterEvent(
+        QPoint(10, 10),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    win.dragEnterEvent(enter)
+    assert enter.isAccepted()
+    drop = QDropEvent(
+        QPointF(10, 10),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    win.dropEvent(drop)
+    assert win.source_path == ktp[0]
+    assert win.analysis is not None
+
+
+def test_drag_rejects_non_image(qtbot, ktp, tmp_path) -> None:
+    win = make_window(qtbot, ktp, open_image=False)
+    doc = tmp_path / "catatan.txt"
+    doc.write_text("bukan gambar")
+    mime = _mime(doc)  # simpan referensi: event Qt tidak memiliki objek mime
+    enter = QDragEnterEvent(
+        QPoint(1, 1),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    win.dragEnterEvent(enter)
+    assert not enter.isAccepted()
+
+
+def test_icon_and_opacity(qtbot, ktp) -> None:
+    win = make_window(qtbot, ktp)
+    assert not win.windowIcon().isNull()
+    win.wm_opacity.setValue(10)
+    light = np.asarray(win.rendered().final, dtype=int)
+    win.wm_opacity.setValue(80)
+    strong = np.asarray(win.rendered().final, dtype=int)
+    base = np.asarray(win.rendered().redacted, dtype=int)
+    assert np.abs(strong - base).sum() > np.abs(light - base).sum() * 2
+
+
+def test_make_icon_tool(tmp_path) -> None:
+    from make_icon import main as make_icon
+
+    out = tmp_path / "ikon.ico"
+    assert make_icon([str(out)]) == 0
+    with Image.open(out) as im:
+        assert im.format == "ICO"

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from PIL import Image
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
+from PySide6.QtCore import QObject, QRunnable, QSettings, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QSlider,
     QSplitter,
     QVBoxLayout,
     QWidget,
@@ -37,7 +38,10 @@ from safektp.redact.boxes import Mode, RedactPlan
 from safektp.redact.metadata import load_image, save_clean
 from safektp.redact.watermark import watermark_text
 from safektp.ui.canvas import Canvas
+from safektp.ui.icon import app_icon
+from safektp.ui.settings import GuiSettings, default_qsettings
 
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 OPEN_FILTER = "Gambar (*.jpg *.jpeg *.png *.webp)"
 SAVE_FILTER = "PNG (*.png);;JPEG (*.jpg)"
 MODE_LABELS = {Mode.BLACK: "Hitam solid", Mode.BLUR: "Blur kuat", Mode.PIXELATE: "Pixelate"}
@@ -70,8 +74,13 @@ class MainWindow(QMainWindow):
         self,
         engine_factory: Callable[[], OcrEngine] | None = None,
         threaded: bool = True,
+        qsettings: QSettings | None = None,
     ) -> None:
         super().__init__()
+        self.setWindowIcon(app_icon())
+        self.setAcceptDrops(True)
+        self._qsettings = qsettings if qsettings is not None else default_qsettings()
+        self.settings = GuiSettings.load(self._qsettings)
         self.setWindowTitle(f"SafeKTP {__version__} - semua diproses di laptopmu")
         self.setMinimumSize(900, 600)
         self._initial_size = (1200, 760)
@@ -87,6 +96,7 @@ class MainWindow(QMainWindow):
         self.last_verification: Verification | None = None
         self._syncing = False
         self._build_ui()
+        self._apply_settings()
         self._set_busy(False)
 
     # --- UI ------------------------------------------------------------------------------
@@ -129,8 +139,17 @@ class MainWindow(QMainWindow):
         self.wm_purpose.setPlaceholderText("mis. KYC Bank X")
         self.wm_preview = QLabel()
         self.wm_preview.setWordWrap(True)
+        self.wm_opacity = QSlider(Qt.Orientation.Horizontal)
+        self.wm_opacity.setRange(5, 100)
+        self.wm_opacity.setValue(35)
+        self.wm_opacity.setToolTip("Turunkan jika penerima memakai OCR otomatis untuk membaca KTP.")
+        self.wm_opacity_label = QLabel()
         self.wm_purpose.textChanged.connect(self._update_wm_label)
         self.wm_check.toggled.connect(self._update_wm_label)
+        self.wm_opacity.valueChanged.connect(self._update_wm_label)
+        opacity_row = QHBoxLayout()
+        opacity_row.addWidget(self.wm_opacity, 1)
+        opacity_row.addWidget(self.wm_opacity_label)
 
         settings = QGroupBox("Pengaturan")
         form = QFormLayout(settings)
@@ -138,6 +157,7 @@ class MainWindow(QMainWindow):
         form.addRow("Mode sensor", self.mode_box)
         form.addRow(self.wm_check)
         form.addRow("Tujuan", self.wm_purpose)
+        form.addRow("Kepekatan", opacity_row)
         form.addRow(self.wm_preview)
 
         self.box_list = QListWidget()
@@ -151,7 +171,9 @@ class MainWindow(QMainWindow):
         hint.setWordWrap(True)
         bl.addWidget(hint)
 
-        self.status = QLabel("Buka foto KTP milikmu untuk mulai. Tidak ada yang diunggah.")
+        self.status = QLabel(
+            "Buka atau seret foto KTP milikmu ke jendela ini. Tidak ada yang diunggah."
+        )
         self.status.setWordWrap(True)
         self.status.setMinimumHeight(60)
         self.export_btn = QPushButton("Ekspor hasil...")
@@ -180,6 +202,60 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(splitter)
         self._update_wm_label()
 
+    def _apply_settings(self) -> None:
+        st = self.settings
+        self.preset_box.setCurrentIndex(max(0, self.preset_box.findData(st.preset)))
+        self.mode_box.setCurrentIndex(max(0, self.mode_box.findData(st.mode)))
+        self.wm_check.setChecked(st.watermark)
+        self.wm_purpose.setText(st.purpose)
+        self.wm_opacity.setValue(round(st.opacity * 100))
+        for signal in (
+            self.preset_box.currentIndexChanged,
+            self.mode_box.currentIndexChanged,
+            self.wm_check.toggled,
+            self.wm_purpose.editingFinished,
+            self.wm_opacity.sliderReleased,
+        ):
+            signal.connect(self.save_settings)
+        self._update_wm_label()
+
+    def save_settings(self) -> None:
+        st = self.settings
+        st.preset = self.preset_box.currentData()
+        st.mode = self.mode_box.currentData()
+        st.watermark = self.wm_check.isChecked()
+        st.purpose = self.wm_purpose.text().strip()
+        st.opacity = self.wm_opacity.value() / 100
+        st.save(self._qsettings)
+
+    def closeEvent(self, event) -> None:
+        self.save_settings()
+        super().closeEvent(event)
+
+    # --- drag & drop -----------------------------------------------------------------------
+    @staticmethod
+    def _dropped_image(mime) -> Path | None:
+        if not mime.hasUrls():
+            return None
+        for url in mime.urls():
+            if url.isLocalFile():
+                path = Path(url.toLocalFile())
+                if path.suffix.lower() in IMAGE_SUFFIXES:
+                    return path
+        return None
+
+    def dragEnterEvent(self, event) -> None:
+        if self._dropped_image(event.mimeData()) is not None and self.act_open.isEnabled():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event) -> None:
+        path = self._dropped_image(event.mimeData())
+        if path is not None:
+            event.acceptProposedAction()
+            self.open_image(path)
+
     def showEvent(self, event) -> None:
         # Di Windows ukuran awal kadang diabaikan saat jendela pertama kali muncul.
         super().showEvent(event)
@@ -204,6 +280,8 @@ class MainWindow(QMainWindow):
         return watermark_text(purpose, date.today())
 
     def _update_wm_label(self) -> None:
+        self.wm_opacity_label.setText(f"{self.wm_opacity.value()}%")
+        self.wm_opacity.setEnabled(self.wm_check.isChecked())
         wm = self.watermark()
         self.wm_preview.setText(f"Teks: {wm}" if wm else "Tanpa watermark")
 
@@ -254,7 +332,9 @@ class MainWindow(QMainWindow):
 
     # --- alur utama ----------------------------------------------------------------------
     def choose_image(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Buka foto KTP", "", OPEN_FILTER)
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Buka foto KTP", self.settings.last_dir, OPEN_FILTER
+        )
         if path:
             self.open_image(Path(path))
 
@@ -265,6 +345,8 @@ class MainWindow(QMainWindow):
             self.set_status(f"Tidak bisa membuka {path.name}: {e}", "error")
             return
         self.source_path = path
+        self.settings.last_dir = str(path.parent)
+        self.save_settings()
         self.image = image
         self.analysis = None
         self.last_verification = None
@@ -329,7 +411,9 @@ class MainWindow(QMainWindow):
 
     def rendered(self) -> Rendered:
         assert self.image is not None
-        return render(self.image, self.canvas.plan(), self.watermark())
+        return render(
+            self.image, self.canvas.plan(), self.watermark(), self.wm_opacity.value() / 100
+        )
 
     def toggle_preview(self, on: bool) -> None:
         if self.image is None:

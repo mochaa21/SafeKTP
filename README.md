@@ -72,7 +72,7 @@ provinsi mana pun). Semua file gambar/PDF diblokir oleh `.gitignore`, pre-commit
 ```bash
 python -m venv .venv
 .venv/Scripts/activate        # Windows  (Linux/macOS: source .venv/bin/activate)
-pip install -e ".[dev]"
+pip install -e ".[dev,test-gui]"   # test-gui opsional: tes GUI (PySide6 + pytest-qt)
 pytest
 ruff check . && ruff format --check .
 ```

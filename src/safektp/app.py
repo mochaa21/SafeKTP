@@ -17,6 +17,9 @@ def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     app = QApplication.instance() or QApplication([sys.argv[0], *args])
     app.setApplicationName("SafeKTP")
+    from safektp.ui.icon import app_icon
+
+    app.setWindowIcon(app_icon())
     win = MainWindow()
     win.show()
     if args:
