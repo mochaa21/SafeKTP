@@ -38,6 +38,7 @@ packages = ["src/safektp"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tools"]
 addopts = "-ra"
 markers = [
     "ocr: tes yang butuh engine OCR terpasang (dilewati otomatis jika tidak ada)",
