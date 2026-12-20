@@ -114,6 +114,9 @@ def boxes_from_fields(
     for f in fields:
         for b in f.value_boxes:
             rb = RedactBox(b.quad, mode, keys is None or f.key in keys, f.key, f.label)
+            if getattr(f, "exact", False):
+                out.append(rb)
+                continue
             h = rb.height
             rb.quad = expand_quad(rb.quad, max(pad.min_px, h * pad.x), max(pad.min_px, h * pad.y))
             out.append(rb)

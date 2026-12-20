@@ -226,6 +226,170 @@ def render_npwp(seed: int) -> tuple[Image.Image, SyntheticDoc]:
     return img, rec
 
 
+# --- KK ------------------------------------------------------------------------------------
+
+KK_SIZE = (1600, 1000)
+EDUCATION = [
+    "SLTA/SEDERAJAT",
+    "DIPLOMA IV/STRATA I",
+    "SLTP/SEDERAJAT",
+    "TAMAT SD",
+    "BELUM TAMAT SD",
+]
+KK_TABLE1 = [
+    ("no", "No", 40),
+    ("nama", "Nama Lengkap", 230),
+    ("nik", "NIK", 210),
+    ("jenis_kelamin", "Jenis Kelamin", 150),
+    ("tempat_lahir", "Tempat Lahir", 150),
+    ("tgl_lahir", "Tanggal Lahir", 150),
+    ("agama", "Agama", 120),
+    ("pendidikan", "Pendidikan", 230),
+    ("pekerjaan", "Jenis Pekerjaan", 230),
+]
+KK_TABLE2 = [
+    ("no", "No", 40),
+    ("status", "Status Perkawinan", 220),
+    ("hubungan", "Status Hubungan", 220),
+    ("kewarganegaraan", "Kewarganegaraan", 200),
+    ("nama_ayah", "Nama Ayah", 300),
+    ("nama_ibu", "Nama Ibu", 300),
+]
+
+
+def make_no_kk(rng: random.Random) -> str:
+    """No. KK fiktif: PP KK CC DDMMYY SSSS (tanggal terbit), PP = 99."""
+    issued = date(rng.randint(2010, 2024), rng.randint(1, 12), rng.randint(1, 28))
+    region = f"99{rng.randint(1, 79):02d}{rng.randint(1, 40):02d}"
+    return f"{region}{issued:%d%m%y}{rng.randint(1, 9999):04d}"
+
+
+def _members(rng: random.Random) -> list[dict]:
+    last = rng.choice(LAST_NAMES)
+    n = rng.randint(2, 5)
+    head_birth = _random_birth(rng)
+    father = f"{rng.choice(FIRST_NAMES_M)} {rng.choice(LAST_NAMES)}"
+    out = []
+    for i in range(n):
+        if i == 0:
+            female, birth, role = False, head_birth, "KEPALA KELUARGA"
+        elif i == 1:
+            female, role = True, "ISTRI"
+            birth = head_birth + timedelta(days=rng.randint(-1500, 1500))
+        else:
+            female, role = rng.random() < 0.5, "ANAK"
+            birth = head_birth + timedelta(days=rng.randint(9000, 12000))
+        taken = {m["nama"].split()[0] for m in out}
+        first = rng.choice(
+            [n for n in (FIRST_NAMES_F if female else FIRST_NAMES_M) if n not in taken]
+        )
+        name = f"{first} {last}" if i != 1 else f"{first} {rng.choice(LAST_NAMES)}"
+        out.append(
+            {
+                "nama": name,
+                "nik": make_nik(rng, birth, female),
+                "jenis_kelamin": "PEREMPUAN" if female else "LAKI-LAKI",
+                "tempat_lahir": rng.choice(CITIES).split(" ", 1)[1],
+                "tgl_lahir": f"{birth:%d-%m-%Y}",
+                "agama": rng.choice(["ISLAM", "KRISTEN", "KATOLIK", "HINDU", "BUDDHA"]),
+                "pendidikan": rng.choice(EDUCATION),
+                "pekerjaan": rng.choice(JOBS) if i < 2 else "PELAJAR/MAHASISWA",
+                "status": "KAWIN" if i < 2 else "BELUM KAWIN",
+                "hubungan": role,
+                "kewarganegaraan": "WNI",
+                "nama_ayah": father if i < 2 else out[0]["nama"],
+                "nama_ibu": f"{rng.choice(FIRST_NAMES_F)} {rng.choice(LAST_NAMES)}"
+                if i < 2
+                else "-",
+            }
+        )
+        if i >= 2:
+            out[-1]["nama_ibu"] = out[1]["nama"]
+    return out
+
+
+def _table(d, rec, x0, y, cols, members, f_head, f_cell) -> int:
+    xs = [x0]
+    for _, _, width in cols:
+        xs.append(xs[-1] + width)
+    row_h = 34
+    d.rectangle([xs[0], y, xs[-1], y + row_h], fill=(225, 232, 240))
+    for (key, title, _), cx in zip(cols, xs, strict=False):
+        lbox = _text(d, (cx + 6, y + 8), title, f_head)
+        rec.fields.append(Field(f"kolom_{key}", title, title, lbox, None))
+    for i, m in enumerate(members):
+        ry = y + row_h * (i + 1)
+        for (key, _, _), cx in zip(cols, xs, strict=False):
+            value = str(i + 1) if key == "no" else m[key]
+            vbox = _text(d, (cx + 6, ry + 8), value, f_cell)
+            if key != "no":
+                rec.fields.append(Field(key, "", value, vbox, None))
+    bottom = y + row_h * (len(members) + 1)
+    for cx in xs:
+        d.line([(cx, y), (cx, bottom)], fill=(120, 130, 140), width=1)
+    for r in range(len(members) + 2):
+        d.line([(xs[0], y + row_h * r), (xs[-1], y + row_h * r)], fill=(120, 130, 140), width=1)
+    return bottom
+
+
+def render_kk(seed: int) -> tuple[Image.Image, SyntheticDoc]:
+    """Kartu Keluarga sintetis: kop dua kolom + dua tabel anggota keluarga."""
+    rng = random.Random(seed)
+    img = _gradient(KK_SIZE, (236, 240, 246), (250, 251, 253))
+    d = ImageDraw.Draw(img)
+    w, h = KK_SIZE
+    f_title = _font("bold", 34)
+    f_no = _font("bold", 24)
+    f_sub = _font("regular", 18)
+    f_lab = _font("regular", 19)
+    f_val = _font("bold", 19)
+    f_head = _font("bold", 16)
+    f_cell = _font("regular", 17)
+
+    rec = SyntheticDoc("kk", seed)
+    members = _members(rng)
+    rec.ids["no_kk"] = make_no_kk(rng)
+    title = "KARTU KELUARGA"
+    d.text(((w - d.textlength(title, font=f_title)) / 2, 20), title, font=f_title, fill=INK)
+    no_text = f"No. {rec.ids['no_kk']}"
+    nx = (w - d.textlength(no_text, font=f_no)) / 2
+    lbox = _text(d, (nx, 64), "No.", f_no)
+    vbox = _text(d, (lbox[2] + 8, 64), rec.ids["no_kk"], f_no)
+    rec.fields.append(Field("no_kk", "No.", rec.ids["no_kk"], vbox, lbox))
+    sub = "CONTOH SINTETIS"
+    d.text(((w - d.textlength(sub, font=f_sub)) / 2, 98), sub, font=f_sub, fill=(70, 70, 70))
+
+    city = rng.choice(CITIES)
+    left = [
+        ("kepala_keluarga", "Nama Kepala Keluarga", members[0]["nama"]),
+        ("alamat", "Alamat", f"{rng.choice(STREETS)} NO. {rng.randint(1, 199)}"),
+        ("rt_rw", "RT/RW", f"{rng.randint(1, 20):03d}/{rng.randint(1, 15):03d}"),
+        ("kel_desa", "Desa/Kelurahan", rng.choice(VILLAGES)),
+    ]
+    right = [
+        ("kecamatan", "Kecamatan", rng.choice(DISTRICTS)),
+        ("kab_kota", "Kabupaten/Kota", city),
+        ("kode_pos", "Kode Pos", f"99{rng.randint(0, 999):03d}"),
+        ("provinsi", "Provinsi", "PROVINSI CONTOH SINTETIS"),
+    ]
+    for (lx, cx, vx), rows in (((40, 270, 285), left), ((830, 1000, 1015), right)):
+        y = 140
+        for key, label, value in rows:
+            lbox = _text(d, (lx, y), label, f_lab)
+            _text(d, (cx, y), ":", f_lab)
+            vbox = _text(d, (vx, y), value, f_val)
+            rec.fields.append(Field(key, label, value, vbox, lbox))
+            y += 32
+
+    y = _table(d, rec, 40, 290, KK_TABLE1, members, f_head, f_cell)
+    _table(d, rec, 40, y + 40, KK_TABLE2, members, f_head, f_cell)
+    no = rec.ids["no_kk"]
+    issued = f"Dikeluarkan Tanggal : {no[6:8]}-{no[8:10]}-20{no[10:12]}"
+    d.text((w - 480, h - 110), issued, font=f_lab, fill=INK)
+    _stamp(d, KK_SIZE)
+    return img, rec
+
+
 # --- umum ----------------------------------------------------------------------------------
 
 
@@ -249,7 +413,7 @@ def ground_truth_boxes(rec: SyntheticDoc) -> list[tuple[str, tuple[int, int, int
     return out
 
 
-RENDERERS = {"sim": render_sim, "npwp": render_npwp}
+RENDERERS = {"sim": render_sim, "npwp": render_npwp, "kk": render_kk}
 
 
 def generate(

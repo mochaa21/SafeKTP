@@ -14,7 +14,7 @@ TODAY = date(2026, 12, 19)
 
 
 def test_registry_has_all_documents() -> None:
-    assert "ktp" in DOCTYPES
+    assert set(DOCTYPES) == {"ktp", "sim", "npwp", "kk"}
     assert get_doctype("ktp") is KTP
     with pytest.raises(ValueError):
         get_doctype("paspor")
@@ -51,6 +51,7 @@ def test_detect_doctype_defaults_to_ktp() -> None:
         (["SURAT IZIN MENGEMUDI", "A"], "sim"),
         (["NPWP : 99.123.456.7-890.000"], "npwp"),
         (["KARTU NPWP", "BUDI"], "npwp"),
+        (["KARTU KELUARGA", "No. 9901010101200001"], "kk"),
     ],
 )
 def test_detect_doctype_keywords(texts: list[str], key: str) -> None:

@@ -146,9 +146,15 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Dokumen: {analysis.doc.title}" + (" (otomatis)" if args.doc == AUTO else ""))
     if analysis.fields:
         print("Kolom terdeteksi:")
+        groups: dict[str, list] = {}
         for f in analysis.fields:
-            flag = "sensor" if f.key in preset.redact_keys else "terlihat"
-            print(f"  {f.label:<18} {mask(f.value_text, f.key):<28} [{flag}]")
+            if f.value_text:  # pita kolom tabel (tanpa teks) tidak perlu ditampilkan
+                groups.setdefault(f.key, []).append(f)
+        for key, fs in groups.items():
+            flag = "sensor" if key in preset.redact_keys else "terlihat"
+            more = f" (+{len(fs) - 1} lagi)" if len(fs) > 1 else ""
+            value = mask(fs[0].value_text, key) + more
+            print(f"  {fs[0].label:<18} {value:<36} [{flag}]")
     else:
         print(
             f"Peringatan: tidak ada kolom {analysis.doc.title} yang terdeteksi. "

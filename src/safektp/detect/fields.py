@@ -18,6 +18,7 @@ Koordinat yang dikembalikan selalu koordinat piksel gambar asli.
 from __future__ import annotations
 
 import math
+import re
 import statistics
 from dataclasses import dataclass, field
 from datetime import date
@@ -52,6 +53,7 @@ class DetectedField:
     value_boxes: list[OcrBox] = field(default_factory=list)
     label_box: OcrBox | None = None
     from_label: bool = True  # False jika ditemukan tanpa label (mis. NIK yatim)
+    exact: bool = False  # kotak sudah pas (mis. pita kolom tabel): sensor tanpa padding
 
     @property
     def quads(self) -> list[tuple[Point, Point, Point, Point]]:
@@ -176,6 +178,16 @@ class Layout:
         """Proyeksikan kotak apa pun (mis. potongan nilai) ke koordinat tegak kartu ini."""
         return _project([box], self.angle)[0]
 
+    def unproject(self, u0: float, v0: float, u1: float, v1: float) -> OcrBox:
+        """Kotak persegi di koordinat tegak -> kotak (quad) di koordinat gambar."""
+        c, s = math.cos(-self.angle), math.sin(-self.angle)
+
+        def back(u: float, v: float) -> Point:
+            return (u * c + v * s, -u * s + v * c)
+
+        quad = (back(u0, v0), back(u1, v0), back(u1, v1), back(u0, v1))
+        return OcrBox("", 1.0, quad)
+
     def free(self) -> list[tuple[int, ProjBox]]:
         return [(i, p) for i, p in enumerate(self.projected) if i not in self.used]
 
@@ -252,7 +264,8 @@ def detect_fields(
         rule(layout)
 
     # NIK yang tidak terikat label tetap harus disensor.
-    known = {f.value_text for f in fields if f.key == "nik"}
+    # (nomor yang sudah menjadi kolom lain, mis. No. KK, juga tidak dilaporkan ulang)
+    known = {re.sub(r"\D", "", f.value_text) for f in fields}
     for pb in projected:
         for m in find_niks(pb.box.text, today=today):
             if m.info.nik not in known:
