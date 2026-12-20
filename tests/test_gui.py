@@ -267,7 +267,7 @@ def test_photo_box_follows_preset(qtbot, ktp) -> None:
     win = make_window(qtbot, ktp)
     photo = [i for i in win.canvas.items_list() if i.box.key == "foto"]
     assert len(photo) == 1 and not photo[0].box.enabled  # KYC: foto tetap terlihat
-    assert "Foto wajah" in win.status.text()
+    assert "foto" in win.status.text().lower()  # wajah (OpenCV) atau perkiraan tata letak
     win.preset_box.setCurrentIndex(win.preset_box.findData("maksimal"))
     photo = [i for i in win.canvas.items_list() if i.box.key == "foto"]
     assert photo[0].box.enabled

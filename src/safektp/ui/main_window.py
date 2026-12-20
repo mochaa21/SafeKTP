@@ -393,7 +393,7 @@ class MainWindow(QMainWindow):
         faces = [p for p in analysis.photos if p.source == "face"]
         photo_note = " Foto wajah terdeteksi." if faces else ""
         if analysis.photos and not faces:
-            photo_note = " Area foto diperkirakan dari tata letak; periksa kotaknya."
+            photo_note = " Area foto diperkirakan dari tata letak."
         id_found = [f for f in analysis.fields if f.key in analysis.doc.id_keys]
         if id_found:
             self.set_status(
