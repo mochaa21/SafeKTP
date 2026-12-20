@@ -170,6 +170,11 @@ class Layout:
     line_h: float
     today: date | None
     fields: list[DetectedField]
+    angle: float = 0.0
+
+    def proj(self, box: OcrBox) -> ProjBox:
+        """Proyeksikan kotak apa pun (mis. potongan nilai) ke koordinat tegak kartu ini."""
+        return _project([box], self.angle)[0]
 
     def free(self) -> list[tuple[int, ProjBox]]:
         return [(i, p) for i, p in enumerate(self.projected) if i not in self.used]
@@ -191,7 +196,7 @@ def detect_fields(
 
     labels: list[tuple[ProjBox, str, OcrBox | None]] = []
     used: set[int] = set()
-    layout = Layout(doc, projected, used, line_h, today, [])
+    layout = Layout(doc, projected, used, line_h, today, [], angle)
     for rule in doc.pre_rules:
         rule(layout)  # mis. tabel KK: tandai kotak tabel supaya tidak dianggap label biasa
     for i, pb in enumerate(projected):

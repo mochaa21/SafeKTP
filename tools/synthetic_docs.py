@@ -165,6 +165,67 @@ def render_sim(seed: int) -> tuple[Image.Image, SyntheticDoc]:
     return img, rec
 
 
+# --- NPWP ----------------------------------------------------------------------------------
+
+
+def make_npwp(rng: random.Random) -> str:
+    """NPWP fiktif format 15 digit 99.999.999.9-999.999 (diawali 99)."""
+    d = f"99{rng.randint(0, 999999):06d}{rng.randint(0, 9)}{rng.randint(0, 999):03d}000"
+    return f"{d[:2]}.{d[2:5]}.{d[5:8]}.{d[8]}-{d[9:12]}.{d[12:]}"
+
+
+def render_npwp(seed: int) -> tuple[Image.Image, SyntheticDoc]:
+    """Kartu NPWP sintetis: nomor berlabel, nama & alamat tanpa label, NIK, KPP, tgl terdaftar."""
+    rng = random.Random(seed)
+    name, female, birth = _person(rng)
+    img = _gradient(CARD_SIZE, (225, 230, 236), (245, 247, 250))
+    d = ImageDraw.Draw(img)
+    w, _ = CARD_SIZE
+    for i in range(0, w, 26):
+        d.arc([i - 160, -120, i + 160, 200], 20, 160, fill=(200, 210, 222), width=1)
+    f_head = _font("bold", 30)
+    f_sub = _font("regular", 20)
+    f_num = _font("bold", 36)
+    f_val = _font("bold", 24)
+    f_lab = _font("regular", 22)
+    for text, y, f in (("KARTU NPWP", 22, f_head), ("CONTOH SINTETIS", 60, f_sub)):
+        d.text(((w - d.textlength(text, font=f)) / 2, y), text, font=f, fill=INK)
+
+    rec = SyntheticDoc("npwp", seed)
+    number = make_npwp(rng)
+    rec.ids["npwp"] = number
+    x = 60
+    lbox = _text(d, (x, 130), "NPWP :", f_num)
+    vbox = _text(d, (lbox[2] + 14, 130), number, f_num)
+    rec.fields.append(Field("npwp", "NPWP", number, vbox, None))
+    rec.fields[-1].label_box = lbox
+
+    vbox = _text(d, (x, 200), name, f_val)
+    rec.fields.append(Field("nama", "", name, vbox, None))
+    nik = make_nik(rng, birth, female)
+    rec.ids["nik"] = nik
+    lbox = _text(d, (x, 244), "NIK :", f_val)
+    vbox = _text(d, (lbox[2] + 12, 244), nik, f_val)
+    rec.fields.append(Field("nik", "NIK", nik, vbox, lbox))
+    lines = [
+        f"{rng.choice(STREETS)} NO. {rng.randint(1, 199)}",
+        f"RT {rng.randint(1, 20):03d} RW {rng.randint(1, 15):03d} {rng.choice(VILLAGES)}",
+        f"{rng.choice(DISTRICTS)} {rng.choice(CITIES)}",
+    ]
+    y = 290
+    for line in lines:
+        rec.fields.append(Field("alamat", "", line, _text(d, (x, y), line, f_lab), None))
+        y += 34
+    kpp = f"KPP PRATAMA CONTOH {rng.choice(['SATU', 'DUA', 'TIGA', 'SAMPEL'])}"
+    rec.fields.append(Field("kpp", "", kpp, _text(d, (x, 420), kpp, f_lab), None))
+    reg = date(rng.randint(2005, 2024), rng.randint(1, 12), rng.randint(1, 28))
+    lbox = _text(d, (x, 462), "Tanggal Terdaftar :", f_lab)
+    vbox = _text(d, (lbox[2] + 12, 462), f"{reg:%d/%m/%Y}", f_lab)
+    rec.fields.append(Field("tgl_terdaftar", "Tanggal Terdaftar", f"{reg:%d/%m/%Y}", vbox, lbox))
+    _stamp(d, CARD_SIZE)
+    return img, rec
+
+
 # --- umum ----------------------------------------------------------------------------------
 
 
@@ -178,7 +239,8 @@ def ground_truth_boxes(rec: SyntheticDoc) -> list[tuple[str, tuple[int, int, int
     for f in rec.fields:
         lb, vb = f.label_box, f.value_box
         if lb is not None and abs(lb[1] - vb[1]) < 8:
-            text = f"{f.label} {f.value}" if f.label.endswith(".") else f"{f.label} : {f.value}"
+            label = f.label.rstrip(" :")
+            text = f"{label} {f.value}" if label.endswith(".") else f"{label} : {f.value}"
             out.append((text, (lb[0], min(lb[1], vb[1]), vb[2], max(lb[3], vb[3]))))
             continue
         if lb is not None:
@@ -187,7 +249,7 @@ def ground_truth_boxes(rec: SyntheticDoc) -> list[tuple[str, tuple[int, int, int
     return out
 
 
-RENDERERS = {"sim": render_sim}
+RENDERERS = {"sim": render_sim, "npwp": render_npwp}
 
 
 def generate(

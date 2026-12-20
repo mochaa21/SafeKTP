@@ -49,6 +49,8 @@ def test_detect_doctype_defaults_to_ktp() -> None:
     [
         (["KARTU TANDA PENDUDUK"], "ktp"),
         (["SURAT IZIN MENGEMUDI", "A"], "sim"),
+        (["NPWP : 99.123.456.7-890.000"], "npwp"),
+        (["KARTU NPWP", "BUDI"], "npwp"),
     ],
 )
 def test_detect_doctype_keywords(texts: list[str], key: str) -> None:
