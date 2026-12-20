@@ -47,6 +47,12 @@ class Analysis:
     photos: list[PhotoRegion] = field(default_factory=list)
     doc: DocType = KTP
 
+    @property
+    def missing_ids(self) -> list[str]:
+        """Key nomor identitas dokumen ini yang tidak terdeteksi (mis. NIK anggota KK)."""
+        found = {f.key for f in self.fields if f.value_text}
+        return [k for k in self.doc.id_keys if k not in found]
+
     def other_text_boxes(self) -> list[OcrBox]:
         """Kotak teks yang bukan label dan bukan nilai kolom (kop, tempat terbit, dst)."""
         taken = {id(b) for f in self.fields for b in f.value_boxes}

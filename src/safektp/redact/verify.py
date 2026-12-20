@@ -58,7 +58,7 @@ class VerifyReport:
 
     def summary(self) -> str:
         if self.ok:
-            return "AMAN: tidak ada NIK atau data tersensor yang terbaca ulang."
+            return "AMAN: tidak ada nomor identitas, wajah, atau data tersensor yang terbaca ulang."
         lines = ["PERINGATAN: data sensitif masih terbaca setelah sensor!"]
         for leak in self.leaks:
             label = {

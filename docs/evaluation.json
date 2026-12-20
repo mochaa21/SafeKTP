@@ -1,64 +1,349 @@
 {
-  "count": 15,
-  "seed": 5000,
-  "engine": "rapidocr",
-  "seconds": 233.1100357999967,
-  "variants": {
-    "clean": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 15
-    },
-    "rotate": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 0
-    },
-    "dark": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 15
-    },
-    "blur": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 15
-    },
-    "lowres": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 15
-    },
-    "noise": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 15
-    },
-    "berat": {
-      "n": 15,
-      "nik_recall": 1.0,
-      "leak_rate": 0.0,
-      "gt_uncovered": 0.0,
-      "gt_n": 0
-    }
+  "count": 10,
+  "seeds": {
+    "ktp": 5000,
+    "sim": 5100,
+    "npwp": 5200,
+    "kk": 5300
   },
-  "overall": {
-    "n": 105,
-    "nik_recall": 1.0,
-    "leak_rate": 0.0,
-    "gt_uncovered": 0.0,
-    "gt_n": 75
+  "engine": "rapidocr",
+  "seconds": 861.8549130000029,
+  "docs": {
+    "ktp": {
+      "variants": {
+        "clean": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "rotate": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "dark": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "blur": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "lowres": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "noise": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "berat": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        }
+      },
+      "overall": {
+        "n": 70,
+        "doc_accuracy": 1.0,
+        "id_recall": 1.0,
+        "leak_rate": 0.0,
+        "gt_uncovered": 0.0,
+        "gt_n": 50,
+        "face_uncovered": 0.0,
+        "face_n": 50
+      }
+    },
+    "sim": {
+      "variants": {
+        "clean": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "rotate": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "dark": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "blur": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "lowres": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "noise": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 10
+        },
+        "berat": {
+          "n": 10,
+          "doc_accuracy": 0.9,
+          "id_recall": 0.9,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        }
+      },
+      "overall": {
+        "n": 70,
+        "doc_accuracy": 0.9857142857142858,
+        "id_recall": 0.9857142857142858,
+        "leak_rate": 0.0,
+        "gt_uncovered": 0.0,
+        "gt_n": 50,
+        "face_uncovered": 0.0,
+        "face_n": 50
+      }
+    },
+    "npwp": {
+      "variants": {
+        "clean": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "rotate": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "dark": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "blur": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "lowres": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "noise": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "berat": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 0.7,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        }
+      },
+      "overall": {
+        "n": 70,
+        "doc_accuracy": 1.0,
+        "id_recall": 0.9571428571428572,
+        "leak_rate": 0.0,
+        "gt_uncovered": 0.0,
+        "gt_n": 50,
+        "face_uncovered": 0.0,
+        "face_n": 0
+      }
+    },
+    "kk": {
+      "variants": {
+        "clean": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "rotate": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "dark": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "blur": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "lowres": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 0.8,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "noise": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 10,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        },
+        "berat": {
+          "n": 10,
+          "doc_accuracy": 1.0,
+          "id_recall": 0.0,
+          "leak_rate": 0.0,
+          "gt_uncovered": 0.0,
+          "gt_n": 0,
+          "face_uncovered": 0.0,
+          "face_n": 0
+        }
+      },
+      "overall": {
+        "n": 70,
+        "doc_accuracy": 1.0,
+        "id_recall": 0.8285714285714286,
+        "leak_rate": 0.0,
+        "gt_uncovered": 0.0,
+        "gt_n": 50,
+        "face_uncovered": 0.0,
+        "face_n": 0
+      }
+    }
   }
 }

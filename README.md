@@ -4,9 +4,10 @@
 
 ![Demo SafeKTP pada KTP sintetis](docs/screenshots/demo.gif)
 
-SafeKTP adalah aplikasi desktop **100% offline** untuk menyensor foto/scan KTP **milik sendiri**
-sebelum dikirim ke pihak lain, misalnya untuk verifikasi KYC fintech, sewa kos, atau
-pendaftaran. Semua gambar di repo ini adalah **KTP sintetis** dengan data fiktif.
+SafeKTP adalah aplikasi desktop **100% offline** untuk menyensor foto/scan dokumen identitas
+**milik sendiri** (KTP, SIM, NPWP, KK) sebelum dikirim ke pihak lain, misalnya untuk verifikasi
+KYC fintech, sewa kos, atau pendaftaran. Semua gambar di repo ini adalah **dokumen sintetis**
+dengan data fiktif.
 
 ## Masalah
 
@@ -23,18 +24,29 @@ foto (lokasi GPS, info kamera), semuanya tanpa koneksi internet.
 
 ## Fitur
 
-- **OCR lokal** (RapidOCR/ONNX): kolom NIK, nama, TTL, alamat, RT/RW, kel/desa, kecamatan, dll.
-  ditemukan otomatis, termasuk pada foto miring, gelap, atau buram ringan.
+- **Empat jenis dokumen**, dikenali otomatis (atau pilih sendiri):
+  - **KTP**: NIK, nama, TTL, alamat, RT/RW, kel/desa, kecamatan, dll.
+  - **SIM**: nomor SIM dan nilai bernomor 1-6 (nama, TTL, gol. darah & kelamin, alamat
+    beberapa baris, pekerjaan, penerbit), masa berlaku.
+  - **NPWP**: nomor 15 digit (format lama) atau 16 digit, nama & alamat tanpa label, NIK, KPP.
+  - **KK**: No. KK, kop dua kolom, dan **seluruh tabel anggota keluarga**, termasuk NIK setiap
+    anggota. Setiap kolom tabel juga ditutup selebar kolom, jadi sel yang tidak terbaca OCR
+    tetap tersensor.
+- **OCR lokal** (RapidOCR/ONNX), termasuk pada foto miring, gelap, atau buram ringan.
+- **Sensor foto wajah otomatis**: pas foto dideteksi dengan model YuNet bawaan (offline) dan
+  ditutup bersama kepala/bahunya. Jika wajah tidak terdeteksi pada KTP, area foto diperkirakan
+  dari tata letak kartu.
 - **Validasi NIK**: kode wilayah, tanggal lahir (perempuan +40), nomor urut, plus koreksi salah
   baca OCR (`O`→`0`, `I`/`l`→`1`).
 - **Sensor per kotak**: hitam solid (default, tidak bisa dipulihkan), blur kuat, pixelate.
   Hasil diratakan menjadi satu gambar baru.
 - **Watermark** diagonal: `Untuk keperluan: <tujuan> - <tanggal>`.
 - **Hapus metadata** EXIF/GPS/info kamera saat ekspor.
-- **Verifikasi pasca-sensor**: hasil di-OCR ulang; jika NIK masih terbaca muncul peringatan merah
-  dan file tidak disimpan kecuali kamu memaksanya.
-- **Preset**: *Kirim untuk KYC fintech* (NIK, nama, TTL tetap terlihat; sisanya disensor;
-  watermark wajib), *Maksimal* (semua isi disensor), *Kustom*.
+- **Verifikasi pasca-sensor**: hasil di-OCR ulang dan dicek detektor wajah; jika nomor identitas
+  (NIK, No. SIM, NPWP, No. KK) atau wajah masih terbaca, muncul peringatan merah dan file tidak
+  disimpan kecuali kamu memaksanya.
+- **Preset**: *Kirim untuk KYC fintech* (nomor identitas, nama, TTL, dan foto tetap terlihat;
+  sisanya disensor; watermark wajib), *Maksimal* (semua isi termasuk foto disensor), *Kustom*.
 - **GUI** dengan pratinjau, kotak yang bisa dicentang/digeser/digambar, drag-and-drop; dan **CLI**.
 
 ### Kenapa 100% offline?
@@ -45,7 +57,7 @@ punya kode jaringan, tidak ada telemetri, dan model OCR sudah ikut di dalam apli
 
 ## Instalasi
 
-**Windows (.exe):** unduh `SafeKTP-v0.1.0-windows-x64.zip` dari halaman
+**Windows (.exe):** unduh `SafeKTP-v0.2.0-windows-x64.zip` dari halaman
 [Releases](../../releases), ekstrak, lalu jalankan `SafeKTP.exe`. Ukurannya sekitar 110 MB
 terkompresi karena model OCR dibundel. Cocokkan checksum dengan file `.sha256`.
 
@@ -68,7 +80,8 @@ safektp-gui                     # atau: python -m safektp.app ktp.jpg
 
 ![Tampilan GUI](docs/screenshots/gui.png)
 
-1. **Buka** atau seret foto KTP ke jendela. OCR berjalan lokal dan kotak sensor muncul sesuai preset.
+1. **Buka** atau seret foto dokumen ke jendela. OCR berjalan lokal, jenis dokumen ditebak
+   otomatis (bisa diganti di pilihan **Dokumen**), dan kotak sensor muncul sesuai preset.
 2. Centang/hapus centang kolom di panel kanan, geser kotak dengan mouse, atau seret di area
    kosong gambar untuk menggambar kotak baru. `Del` menghapus kotak terpilih.
 3. Isi **Tujuan** watermark dan atur kepekatannya.
@@ -89,24 +102,31 @@ safektp ktp.jpg --preset maksimal -o ktp_aman.png
 # Pilih kolom sendiri dan mode sensor
 safektp ktp.jpg --preset kustom --fields nik,alamat,rt_rw --mode pixelate
 
+# SIM, NPWP, KK dikenali otomatis; atau tentukan sendiri dengan --doc
+safektp sim.jpg --preset maksimal
+safektp kk.jpg --doc kk --watermark "Sekolah X"
+
 # Simpan kotak sensor ke JSON, edit manual, lalu pakai lagi
 safektp ktp.jpg --save-plan kotak.json
 safektp ktp.jpg --plan kotak.json
 ```
 
-Kode keluar `2` berarti NIK masih terbaca setelah sensor dan output tidak ditulis (pakai
-`--force` untuk tetap menulis). Nilai kolom di terminal disamarkan (`99**********0001`)
+Kode keluar `2` berarti nomor identitas atau wajah masih terbaca setelah sensor dan output tidak
+ditulis (pakai `--force` untuk tetap menulis). Nilai kolom di terminal disamarkan (`99**********0001`)
 supaya aman untuk screenshot.
 
 ## Cara kerja
 
 ```mermaid
 flowchart LR
-    A[Foto KTP] --> B[OCR lokal]
-    B --> C[Deteksi kolom + validasi NIK]
+    A[Foto dokumen] --> B[OCR lokal]
+    A --> W[Deteksi wajah YuNet]
+    B --> J[Tebak jenis dokumen]
+    J --> C[Deteksi kolom/tabel + validasi nomor]
     C --> D[Kotak sensor sesuai preset]
+    W --> D
     D --> E[Sensor + watermark]
-    E --> F{OCR ulang:<br/>NIK terbaca?}
+    E --> F{OCR ulang + cek wajah:<br/>masih terbaca?}
     F -->|tidak| G[Simpan tanpa metadata]
     F -->|ya| H[Peringatan merah]
 ```
@@ -115,13 +135,20 @@ Detail modul: [docs/architecture.md](docs/architecture.md).
 
 ### Hasil pada set sintetis
 
-| Metrik | Hasil | Target |
-|---|---|---|
-| Recall deteksi NIK | **100%** | >= 95% |
-| Lolos sensor (NIK terbaca ulang setelah sensor) | **0%** | 0% |
+Diukur pada 280 gambar dokumen sintetis (10 per jenis x 7 variasi: bersih, miring, gelap, blur,
+resolusi rendah, noise, dan gabungan berat), preset *Maksimal*, jenis dokumen ditebak otomatis.
 
-Diukur pada 105 gambar KTP sintetis (bersih, miring, gelap, blur, resolusi rendah, noise, dan
-gabungan berat). Detail: [docs/evaluation.md](docs/evaluation.md). Perbandingan engine OCR:
+| Dokumen | Recall nomor identitas | Lolos sensor | Kotak nomor/foto tidak tertutup (cek piksel) |
+|---|---|---|---|
+| KTP (NIK) | **100%** | **0%** | 0% |
+| SIM (No. SIM) | **98.6%** | **0%** | 0% |
+| NPWP (NPWP + NIK) | **95.7%** | **0%** | 0% |
+| KK (No. KK + NIK semua anggota) | **82.9%** | **0%** | 0% |
+
+Semua kegagalan recall terjadi pada variasi resolusi rendah dan gabungan berat. Teks tabel KK
+yang kecil paling sering tidak terbaca; pita kolom tetap menutupnya, dan aplikasi
+memperingatkan bahwa NIK anggota tidak terdeteksi. Target SPEC: recall >= 95%, lolos sensor 0%.
+Detail per variasi: [docs/evaluation.md](docs/evaluation.md). Perbandingan engine OCR:
 [docs/benchmark-ocr.md](docs/benchmark-ocr.md).
 
 ## Batasan jujur
@@ -132,8 +159,13 @@ gabungan berat). Detail: [docs/evaluation.md](docs/evaluation.md). Perbandingan 
 - Watermark sengaja melintasi seluruh kartu. Manusia tetap bisa membacanya, tetapi sistem OCR
   otomatis milik penerima bisa gagal membaca NIK yang dibiarkan terlihat. Jika penerima memakai
   OCR, turunkan kepekatannya (slider di GUI, atau `--watermark-opacity 0.2`).
-- Foto wajah belum disensor otomatis (v0.2). Gambar kotak manual jika perlu.
-- Saat ini hanya KTP; KK, NPWP, SIM menyusul.
+- Tata letak SIM, NPWP, dan KK dikembangkan dari dokumen sintetis yang hanya meniru struktur
+  umumnya. Kartu asli (desain lama/baru, hologram, cetakan buram) bisa berbeda. Jika deteksi
+  gagal pada dokumenmu, laporkan lewat issue **tanpa melampirkan dokumen asli**.
+- Jika ada nomor identitas yang tidak terdeteksi (mis. NIK anggota KK pada foto yang sangat
+  buram), SafeKTP menampilkan peringatan: tutup kotaknya secara manual.
+- Deteksi wajah bisa gagal pada pas foto yang sangat kecil, buram, atau tertutup pantulan.
+  Periksa pratinjau; pada KTP ada cadangan perkiraan area foto dari tata letak.
 
 ## Bukan alat ekstraksi data
 
@@ -162,8 +194,9 @@ Alat bantu (semuanya memakai data sintetis):
 
 ```bash
 python tools/make_synthetic_ktp.py --count 20 --augment --out tests/fixtures/generated
+python tools/synthetic_docs.py --doc kk --count 5 --out tests/fixtures/generated
 python tools/benchmark_ocr.py --engines rapidocr easyocr --count 10
-python tools/eval_pipeline.py --count 15
+python tools/eval_pipeline.py --count 10
 python tools/make_readme_assets.py
 ```
 
@@ -176,14 +209,18 @@ pyinstaller packaging/safektp.spec --noconfirm
 ```
 
 Rilis: push tag `vX.Y.Z` (harus sama dengan `__version__`). GitHub Actions membangun `.exe`,
-mengujinya pada KTP sintetis, dan membuat **draft** release untuk ditinjau.
+mengujinya pada KTP dan KK sintetis, dan membuat **draft** release untuk ditinjau.
 
-**Jangan pernah** melampirkan foto KTP asli di issue atau pull request.
+**Jangan pernah** melampirkan foto dokumen asli (KTP, SIM, NPWP, KK) di issue atau pull request.
+
+Model deteksi wajah YuNet (Apache-2.0) ikut dibundel; lihat
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Roadmap
 
-- v0.2: PDF (PyMuPDF), batch satu folder, deteksi & sensor foto wajah.
-- Dukungan KK, NPWP, SIM, paspor.
+- ~~v0.2: deteksi & sensor foto wajah; dukungan SIM, NPWP, KK~~ (selesai)
+- PDF (PyMuPDF) dan batch satu folder.
+- Paspor.
 - Pemindai teks bebas (nomor HP, email, rekening) untuk screenshot chat.
 - Bahasa UI Inggris.
 

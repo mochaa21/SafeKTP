@@ -394,14 +394,13 @@ class MainWindow(QMainWindow):
         photo_note = " Foto wajah terdeteksi." if faces else ""
         if analysis.photos and not faces:
             photo_note = " Area foto diperkirakan dari tata letak."
-        id_found = [f for f in analysis.fields if f.key in analysis.doc.id_keys]
-        if id_found:
+        if not analysis.missing_ids:
             self.set_status(
                 f"{doc_note}{n} kolom terdeteksi.{photo_note} Periksa kotaknya, lalu Ekspor.",
                 "info",
             )
         else:
-            names = "/".join(analysis.doc.display(k) for k in analysis.doc.id_keys)
+            names = "/".join(analysis.doc.display(k) for k in analysis.missing_ids)
             self.set_status(
                 f"{doc_note}{names} tidak terdeteksi otomatis. Pilih jenis dokumen yang benar "
                 "atau gambar kotak secara manual sebelum mengekspor.",
@@ -509,7 +508,10 @@ class MainWindow(QMainWindow):
         save_clean(rendered.final, path)
         msg = f"Disimpan ke {path.name} (tanpa metadata)."
         if result.ok:
-            self.set_status(f"AMAN: tidak ada NIK/data tersensor yang terbaca ulang. {msg}", "ok")
+            self.set_status(
+                f"AMAN: tidak ada nomor identitas/wajah/data tersensor yang terbaca ulang. {msg}",
+                "ok",
+            )
         else:
             self.status.setText(self.status.text() + f"\n{msg}")
 

@@ -160,6 +160,12 @@ def main(argv: list[str] | None = None) -> int:
             f"Peringatan: tidak ada kolom {analysis.doc.title} yang terdeteksi. "
             "Periksa gambar, pilih --doc, atau pakai --plan."
         )
+    if analysis.fields and analysis.missing_ids:
+        names = ", ".join(analysis.doc.display(k) for k in analysis.missing_ids)
+        print(
+            f"Peringatan: {names} tidak terdeteksi otomatis dan TIDAK ikut disensor. "
+            "Periksa hasilnya; tutup manual dengan --save-plan/--plan atau lewat GUI."
+        )
     flag = "sensor" if PHOTO_KEY in preset.redact_keys else "terlihat"
     for photo in analysis.photos:
         how = "wajah terdeteksi" if photo.source == "face" else "perkiraan tata letak"

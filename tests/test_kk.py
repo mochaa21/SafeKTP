@@ -140,3 +140,13 @@ def test_kk_ocr_end_to_end(kinds: list[str]) -> None:
     assert {f.value_text for f in fields if f.key == "nik"} - {""} == {
         f.value for f in rec.fields if f.key == "nik"
     }
+
+
+def test_missing_member_niks_are_reported() -> None:
+    _, rec = render_kk(6)
+    niks = [f.value for f in rec.fields if f.key == "nik"]
+    ocr = gt_ocr(rec, drop=["NIK", *niks])  # judul kolom & NIK anggota tidak terbaca
+    analysis = Analysis(ocr, detect_fields(ocr, TODAY, doc=KK), [], KK)
+    assert analysis.missing_ids == ["nik"]
+    full = gt_ocr(rec)
+    assert Analysis(full, detect_fields(full, TODAY, doc=KK), [], KK).missing_ids == []

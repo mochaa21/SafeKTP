@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.2.0 (2026-12-20)
+
+Sensor foto wajah otomatis dan tiga jenis dokumen baru. Tetap 100% offline.
+
+**Unduh:** `SafeKTP-v0.2.0-windows-x64.zip`, ekstrak, jalankan `SafeKTP.exe` (GUI) atau
+`safektp-cli.exe` (CLI). Cocokkan checksum dengan file `.sha256`.
+
+### Baru
+- **Sensor foto wajah otomatis** dengan model YuNet bawaan (offline, Apache-2.0). Area foto
+  diperluas ke kepala/bahu. Pada KTP ada cadangan perkiraan area foto dari tata letak kartu.
+  Preset *Maksimal* menyensor foto; *KYC* membiarkannya terlihat.
+- **SIM**: nomor SIM, nilai bernomor 1-6 (termasuk alamat beberapa baris), masa berlaku.
+- **NPWP**: nomor 15 atau 16 digit, nama & alamat tanpa label, NIK, KPP, tanggal terdaftar.
+- **KK**: No. KK, kop dua kolom, dan seluruh tabel anggota keluarga (NIK setiap anggota ikut
+  disensor dan diverifikasi). Kolom tabel juga ditutup selebar kolom supaya sel yang tidak
+  terbaca OCR tetap tersensor.
+- **Deteksi jenis dokumen otomatis**; bisa dipilih manual (`--doc` di CLI, pilihan *Dokumen*
+  di GUI tanpa OCR ulang).
+- Verifikasi pasca-sensor kini juga menandai wajah yang masih terdeteksi serta potongan
+  nomor SIM/NPWP/KK yang terbaca ulang sebagai kebocoran kritis.
+- Peringatan jika ada nomor identitas yang tidak terdeteksi (mis. NIK anggota KK pada foto
+  sangat buram), supaya kotaknya ditutup manual.
+
+### Lainnya
+- CLI meringkas kolom berulang (tabel KK) dan menyamarkan semua nomor identitas.
+- Data uji: generator SIM/NPWP/KK sintetis dan pas foto berupa wajah kartun gambaran kode.
+
+### Batasan
+- Tata letak SIM/NPWP/KK dikembangkan dari dokumen sintetis yang meniru struktur umum;
+  kartu asli bisa berbeda. Selalu periksa pratinjau sebelum mengirim.
+
 ## v0.1.0 (2026-12-20)
 
 Rilis MVP pertama. Semua berjalan 100% offline di Windows.

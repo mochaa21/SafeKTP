@@ -27,12 +27,17 @@ jobs:
       - run: pip install -e ".[gui]" pyinstaller
       - run: python tools/make_icon.py build/safektp.ico
       - run: pyinstaller packaging/safektp.spec --noconfirm --distpath dist --workpath build/pyi
-      - name: Uji .exe pada KTP sintetis
+      - name: Uji .exe pada dokumen sintetis
         shell: bash
         run: |
           python tools/make_synthetic_ktp.py --count 1 --out smoke
           dist/SafeKTP/safektp-cli.exe smoke/ktp_sintetis_0000.png --preset maksimal -o smoke/hasil.png
           test -f smoke/hasil.png
+          python tools/synthetic_docs.py --doc kk --count 1 --out smoke
+          dist/SafeKTP/safektp-cli.exe smoke/kk_sintetis_0000.png --preset maksimal -o smoke/kk.png \
+            | tee smoke/kk.log
+          grep -q "Dokumen: KK" smoke/kk.log
+          test -f smoke/kk.png
       - name: Zip dan checksum
         shell: pwsh
         run: |
@@ -45,5 +50,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # catatan rilis = bagian CHANGELOG untuk versi ini saja
+          awk -v tag="## $GITHUB_REF_NAME" \
+            'index($0, tag) == 1 {on=1; next} on && /^## v/ {exit} on {print}' \
+            CHANGELOG.md > notes.md
+          test -s notes.md
           gh release create "$GITHUB_REF_NAME" SafeKTP-*.zip SafeKTP-*.zip.sha256 \
-            --title "SafeKTP $GITHUB_REF_NAME" --notes-file CHANGELOG.md --draft
+            --title "SafeKTP $GITHUB_REF_NAME" --notes-file notes.md --draft
