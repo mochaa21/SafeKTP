@@ -4,7 +4,8 @@ Semua isi fiktif:
 - Nama dirangkai acak dari daftar nama umum, tidak merujuk orang tertentu.
 - NIK valid secara *format* tetapi memakai kode provinsi ``99`` yang tidak dipakai provinsi
   mana pun di Indonesia, sehingga tidak mungkin sama dengan NIK nyata.
-- Tidak ada foto wajah; hanya siluet abu-abu.
+- Tidak ada foto orang sungguhan: pas foto berupa wajah kartun gambaran kode
+  (``tools/synthetic_faces.py``) atau siluet abu-abu.
 - Setiap kartu diberi cap "SPESIMEN - DATA FIKTIF".
 
 Selain gambar, generator menulis *ground truth* JSON (teks dan kotak setiap kolom) supaya
@@ -24,6 +25,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from synthetic_faces import draw_face
 
 FICTIONAL_PROVINCE = "99"  # tidak dipakai provinsi mana pun -> NIK pasti fiktif
 
@@ -66,6 +69,8 @@ class SyntheticKtp:
     birth_date: str  # ISO
     fields: list[Field] = field(default_factory=list)
     augment: list[str] = field(default_factory=list)
+    photo: str = "face"  # "face" (wajah kartun fiktif) atau "silhouette"
+    photo_box: tuple[int, int, int, int] | None = None
 
     def to_json(self) -> dict:
         return asdict(self)
@@ -122,7 +127,7 @@ def _draw_silhouette(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) 
     draw.chord([x0 + 12, top, x1 - 12, y1 + (y1 - top)], 180, 360, fill=(150, 156, 166))
 
 
-def render_ktp(seed: int) -> tuple[Image.Image, SyntheticKtp]:
+def render_ktp(seed: int, photo: str = "face") -> tuple[Image.Image, SyntheticKtp]:
     """Buat satu KTP sintetis (tanpa augmentasi). Deterministik untuk seed yang sama."""
     rng = random.Random(seed)
     female = rng.random() < 0.5
@@ -187,8 +192,17 @@ def render_ktp(seed: int) -> tuple[Image.Image, SyntheticKtp]:
         rec.fields.append(Field(key, label, value, tuple(vbox), tuple(lbox)))
         y += 34
 
-    photo = (770, 150, 970, 410)
-    _draw_silhouette(draw, photo)
+    photo_box = (770, 150, 970, 410)
+    rec.photo, rec.photo_box = photo, photo_box
+    if photo == "face":
+        # rng terpisah supaya isi kolom lain tetap sama seperti sebelum ada wajah kartun
+        face = draw_face((200, 260), random.Random(seed * 7919 + 17))
+        img.paste(face, photo_box[:2])
+        draw.rectangle(photo_box, outline=(120, 130, 140), width=2)
+    elif photo == "silhouette":
+        _draw_silhouette(draw, photo_box)
+    else:
+        raise ValueError(f"photo harus 'face' atau 'silhouette', bukan {photo!r}")
     draw.text((780, 430), city.split(" ", 1)[1], font=f_label, fill=(30, 30, 30))
     draw.text(
         (780, 460),
@@ -235,8 +249,10 @@ def augment(img: Image.Image, kind: str, rng: random.Random) -> Image.Image:
     raise ValueError(f"augmentasi tidak dikenal: {kind}")
 
 
-def generate(seed: int, augment_kinds: list[str] | None = None) -> tuple[Image.Image, SyntheticKtp]:
-    img, rec = render_ktp(seed)
+def generate(
+    seed: int, augment_kinds: list[str] | None = None, photo: str = "face"
+) -> tuple[Image.Image, SyntheticKtp]:
+    img, rec = render_ktp(seed, photo)
     rng = random.Random(seed * 7919 + 1)
     for kind in augment_kinds or []:
         img = augment(img, kind, rng)

@@ -16,8 +16,14 @@ from datetime import date
 from PIL import Image
 
 from safektp.detect.fields import DetectedField, detect_fields, match_label
+from safektp.detect.photo import (
+    FaceDetectorUnavailable,
+    PhotoRegion,
+    detect_faces,
+    find_photo_regions,
+)
 from safektp.ocr.engine import OcrBox, OcrEngine, OcrResult
-from safektp.presets import Preset
+from safektp.presets import PHOTO_KEY, Preset
 from safektp.redact.boxes import (
     Mode,
     PadSpec,
@@ -37,6 +43,7 @@ OTHER_TEXT_KEY = "teks_lain"
 class Analysis:
     ocr: OcrResult
     fields: list[DetectedField]
+    photos: list[PhotoRegion] = field(default_factory=list)
 
     def other_text_boxes(self) -> list[OcrBox]:
         """Kotak teks yang bukan label dan bukan nilai kolom (kop, tempat terbit, dst)."""
@@ -58,9 +65,17 @@ class Rendered:
     final: Image.Image
 
 
-def analyze(engine: OcrEngine, image: Image.Image, today: date | None = None) -> Analysis:
+def analyze(
+    engine: OcrEngine,
+    image: Image.Image,
+    today: date | None = None,
+    *,
+    detect_photo: bool = True,
+) -> Analysis:
     result = engine.recognize(image)
-    return Analysis(result, detect_fields(result, today=today))
+    fields = detect_fields(result, today=today)
+    photos = find_photo_regions(image, fields, result) if detect_photo else []
+    return Analysis(result, fields, photos)
 
 
 def build_plan(analysis: Analysis, preset: Preset, mode: Mode = Mode.BLACK) -> RedactPlan:
@@ -71,6 +86,9 @@ def build_plan(analysis: Analysis, preset: Preset, mode: Mode = Mode.BLACK) -> R
         h = rb.height
         rb.quad = expand_quad(rb.quad, max(pad.min_px, h * pad.x), max(pad.min_px, h * pad.y))
         boxes.append(rb)
+    for photo in analysis.photos:
+        label = "Foto wajah" if photo.source == "face" else "Foto wajah (perkiraan)"
+        boxes.append(RedactBox(photo.quad, mode, PHOTO_KEY in preset.redact_keys, PHOTO_KEY, label))
     return RedactPlan(boxes)
 
 
@@ -85,6 +103,18 @@ def render(
         apply_watermark(redacted, watermark, opacity=watermark_opacity) if watermark else redacted
     )
     return Rendered(redacted, final)
+
+
+def face_leaks(image: Image.Image) -> list[Leak]:
+    """Wajah yang masih terdeteksi setelah sensor = kebocoran kritis."""
+    try:
+        faces = detect_faces(image)
+    except FaceDetectorUnavailable:
+        return []
+    return [
+        Leak("face", f"skor {score:.2f}", (x0, y0, x1, y1), PHOTO_KEY)
+        for x0, y0, x1, y1, score in faces
+    ]
 
 
 @dataclass
@@ -128,6 +158,8 @@ def verify(
     for img in images:
         res = engine.recognize(img)
         reports.append(VerifyReport(find_leaks(res, secrets, today, check_nik=check_nik), res))
+    if PHOTO_KEY in redacted_keys:
+        reports[0].leaks.extend(face_leaks(rendered.redacted))
     seen: set[tuple[str, str]] = set()
     leaks = []
     for rep in reports:

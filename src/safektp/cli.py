@@ -23,7 +23,7 @@ from pathlib import Path
 from safektp import __version__
 from safektp.ocr.engine import DEFAULT_ENGINE, ENGINES, EngineUnavailable, get_engine
 from safektp.pipeline import analyze, build_plan, render, verify
-from safektp.presets import ALL_KEYS, DEFAULT_PRESET, PRESETS, get_preset
+from safektp.presets import ALL_KEYS, DEFAULT_PRESET, PHOTO_KEY, PRESETS, get_preset
 from safektp.redact.boxes import Mode, RedactPlan
 from safektp.redact.metadata import load_image, save_clean
 from safektp.redact.watermark import watermark_text
@@ -141,6 +141,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  {f.label:<18} {mask(f.value_text, f.key):<28} [{flag}]")
     else:
         print("Peringatan: tidak ada kolom KTP yang terdeteksi. Periksa gambar atau pakai --plan.")
+    flag = "sensor" if PHOTO_KEY in preset.redact_keys else "terlihat"
+    for photo in analysis.photos:
+        how = "wajah terdeteksi" if photo.source == "face" else "perkiraan tata letak"
+        print(f"  {'Foto wajah':<18} {how:<28} [{flag}]")
 
     if args.plan:
         plan = RedactPlan.from_dict(json.loads(args.plan.read_text(encoding="utf-8")))

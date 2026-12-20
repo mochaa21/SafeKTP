@@ -31,14 +31,14 @@ MIN_VALUE_LEN = 4
 
 @dataclass(frozen=True)
 class Leak:
-    kind: str  # "nik" | "nik_partial" | "value"
+    kind: str  # "nik" | "nik_partial" | "face" | "value"
     text: str
     bbox: tuple[int, int, int, int]
     key: str = ""
 
     @property
     def critical(self) -> bool:
-        return self.kind in ("nik", "nik_partial")
+        return self.kind in ("nik", "nik_partial", "face")
 
 
 @dataclass
@@ -59,7 +59,12 @@ class VerifyReport:
             return "AMAN: tidak ada NIK atau data tersensor yang terbaca ulang."
         lines = ["PERINGATAN: data sensitif masih terbaca setelah sensor!"]
         for leak in self.leaks:
-            label = {"nik": "NIK", "nik_partial": "potongan NIK", "value": leak.key}[leak.kind]
+            label = {
+                "nik": "NIK",
+                "nik_partial": "potongan NIK",
+                "face": "foto wajah",
+                "value": leak.key,
+            }[leak.kind]
             lines.append(f"  - {label}: {leak.text!r} di {leak.bbox}")
         return "\n".join(lines)
 

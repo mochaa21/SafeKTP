@@ -24,14 +24,16 @@ class Preset:
     default_purpose: str = ""
 
 
-ALL_KEYS = frozenset(LABELS)
-KYC_VISIBLE = frozenset({"nik", "nama", "ttl", "jenis_kelamin", "berlaku"})
+PHOTO_KEY = "foto"
+ALL_KEYS = frozenset(LABELS) | {PHOTO_KEY}
+# KYC: penerima perlu mencocokkan identitas dan wajah, jadi foto juga tetap terlihat.
+KYC_VISIBLE = frozenset({"nik", "nama", "ttl", "jenis_kelamin", "berlaku", PHOTO_KEY})
 
 PRESETS: dict[str, Preset] = {
     "kyc": Preset(
         "kyc",
         "Kirim untuk KYC fintech",
-        "NIK, nama, TTL tetap terlihat; alamat dan data lain disensor; watermark wajib.",
+        "NIK, nama, TTL, dan foto tetap terlihat; alamat dan data lain disensor; watermark wajib.",
         ALL_KEYS - KYC_VISIBLE,
         require_watermark=True,
         default_purpose="verifikasi KYC",
@@ -39,7 +41,7 @@ PRESETS: dict[str, Preset] = {
     "maksimal": Preset(
         "maksimal",
         "Maksimal",
-        "Semua isi disensor, hanya label kolom yang tersisa.",
+        "Semua isi termasuk foto wajah disensor, hanya label kolom yang tersisa.",
         ALL_KEYS,
         redact_other_text=True,
     ),

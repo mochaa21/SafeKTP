@@ -136,3 +136,27 @@ def test_cli_survives_cp1252_console(ktp_file, monkeypatch) -> None:
     print("nilai \uff1a JL. CONTOH")
     stream.flush()
     assert b"JL. CONTOH" in raw.getvalue()
+
+
+@pytest.mark.ocr
+def test_end_to_end_maksimal_hides_face(ktp_file, engine, tmp_path, capsys) -> None:
+    from safektp.detect.photo import detect_faces
+
+    path, _ = ktp_file
+    assert detect_faces(Image.open(path))  # kartu sintetis punya wajah kartun
+    out = tmp_path / "tanpa_wajah.png"
+    assert main([str(path), "--preset", "maksimal", "-o", str(out)]) == 0
+    assert "Foto wajah" in capsys.readouterr().out
+    with Image.open(out) as im:
+        assert detect_faces(im) == []
+
+
+@pytest.mark.ocr
+def test_kustom_without_foto_keeps_face(ktp_file, engine, tmp_path) -> None:
+    from safektp.detect.photo import detect_faces
+
+    path, _ = ktp_file
+    out = tmp_path / "x.png"
+    assert main([str(path), "--preset", "kustom", "--fields", "nik", "-o", str(out)]) == 0
+    with Image.open(out) as im:
+        assert detect_faces(im)

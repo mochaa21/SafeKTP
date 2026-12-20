@@ -17,7 +17,9 @@ EXCLUDES = [
     "pandas", "IPython", "pytest", "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets",
     "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtPdf", "PySide6.Qt3DCore", "PySide6.QtMultimedia",
 ]
-datas = collect_data_files("rapidocr_onnxruntime")
+datas = collect_data_files("rapidocr_onnxruntime") + [
+    (str(ROOT / "src" / "safektp" / "models" / "face_detection_yunet_2023mar.onnx"), "safektp/models"),
+]
 hiddenimports = collect_submodules("rapidocr_onnxruntime")
 
 # File besar yang tidak dipakai SafeKTP (video FFmpeg, Qt Quick/QML/PDF, OpenGL software,

@@ -92,8 +92,9 @@ def test_draw_manual_box_with_mouse(qtbot, ktp) -> None:
     qtbot.waitExposed(win)
     before = len(win.canvas.items_list())
     view = win.canvas.viewport()
-    start = win.canvas.mapFromScene(800, 450)
-    end = win.canvas.mapFromScene(950, 520)
+    # pojok kiri atas kartu: kosong (tidak ada kotak kolom maupun foto)
+    start = win.canvas.mapFromScene(40, 20)
+    end = win.canvas.mapFromScene(220, 95)
     qtbot.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
     qtbot.mouseMove(view, pos=QPoint((start.x() + end.x()) // 2, (start.y() + end.y()) // 2))
     qtbot.mouseMove(view, pos=end)
@@ -102,7 +103,7 @@ def test_draw_manual_box_with_mouse(qtbot, ktp) -> None:
     assert len(items) == before + 1
     assert items[-1].box.key == "manual"
     x0, _y0, _x1, y1 = items[-1].box.bbox
-    assert abs(x0 - 800) < 15 and abs(y1 - 520) < 15
+    assert abs(x0 - 40) < 15 and abs(y1 - 95) < 15
 
 
 def test_manual_box_survives_preset_change(qtbot, ktp) -> None:
@@ -260,3 +261,13 @@ def test_make_icon_tool(tmp_path) -> None:
     assert make_icon([str(out)]) == 0
     with Image.open(out) as im:
         assert im.format == "ICO"
+
+
+def test_photo_box_follows_preset(qtbot, ktp) -> None:
+    win = make_window(qtbot, ktp)
+    photo = [i for i in win.canvas.items_list() if i.box.key == "foto"]
+    assert len(photo) == 1 and not photo[0].box.enabled  # KYC: foto tetap terlihat
+    assert "Foto wajah" in win.status.text()
+    win.preset_box.setCurrentIndex(win.preset_box.findData("maksimal"))
+    photo = [i for i in win.canvas.items_list() if i.box.key == "foto"]
+    assert photo[0].box.enabled

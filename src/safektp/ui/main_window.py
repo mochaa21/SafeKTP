@@ -360,8 +360,14 @@ class MainWindow(QMainWindow):
         self.analysis = analysis
         self.apply_preset()
         n = len(analysis.fields)
+        faces = [p for p in analysis.photos if p.source == "face"]
+        photo_note = " Foto wajah terdeteksi." if faces else ""
+        if analysis.photos and not faces:
+            photo_note = " Area foto diperkirakan dari tata letak; periksa kotaknya."
         if any(f.key == "nik" for f in analysis.fields):
-            self.set_status(f"{n} kolom terdeteksi. Periksa kotaknya, lalu Ekspor.", "info")
+            self.set_status(
+                f"{n} kolom terdeteksi.{photo_note} Periksa kotaknya, lalu Ekspor.", "info"
+            )
         else:
             self.set_status(
                 "NIK tidak terdeteksi otomatis. Gambar kotak secara manual sebelum mengekspor.",
