@@ -1,6 +1,7 @@
 """Pengaturan GUI yang diingat antar sesi (disimpan lokal lewat QSettings).
 
-Yang disimpan hanya pilihan tampilan: preset, mode sensor, watermark, dan folder terakhir.
+Yang disimpan hanya pilihan tampilan: jenis dokumen, preset, mode sensor, watermark, dan
+folder terakhir.
 Gambar, hasil OCR, atau isi kolom tidak pernah disimpan.
 """
 
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QSettings
 
+from safektp.doctypes import AUTO, DOCTYPES
 from safektp.presets import DEFAULT_PRESET, PRESETS
 from safektp.redact.boxes import Mode
 
@@ -17,6 +19,7 @@ from safektp.redact.boxes import Mode
 @dataclass
 class GuiSettings:
     preset: str = DEFAULT_PRESET
+    doc: str = AUTO
     mode: str = Mode.BLACK.value
     watermark: bool = True
     purpose: str = ""
@@ -38,6 +41,7 @@ class GuiSettings:
 
         s = cls(
             preset=get("preset", d.preset, str),
+            doc=get("doc", d.doc, str),
             mode=get("mode", d.mode, str),
             watermark=get("watermark", d.watermark, bool),
             purpose=get("purpose", d.purpose, str),
@@ -46,6 +50,8 @@ class GuiSettings:
         )
         if s.preset not in PRESETS:
             s.preset = d.preset
+        if s.doc != AUTO and s.doc not in DOCTYPES:
+            s.doc = d.doc
         if s.mode not in {m.value for m in Mode}:
             s.mode = d.mode
         s.opacity = min(1.0, max(0.05, s.opacity))

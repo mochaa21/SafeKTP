@@ -160,3 +160,28 @@ def test_kustom_without_foto_keeps_face(ktp_file, engine, tmp_path) -> None:
     assert main([str(path), "--preset", "kustom", "--fields", "nik", "-o", str(out)]) == 0
     with Image.open(out) as im:
         assert detect_faces(im)
+
+
+@pytest.mark.ocr
+def test_end_to_end_sim_auto_detect(engine, tmp_path, capsys) -> None:
+    from synthetic_docs import generate as generate_doc
+
+    img, rec = generate_doc("sim", 4100)
+    path = tmp_path / "sim.png"
+    img.save(path)
+    out = tmp_path / "sim_aman.png"
+    assert main([str(path), "--preset", "maksimal", "-o", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "Dokumen: SIM (otomatis)" in text
+    assert rec.ids["no_sim"] not in text  # nomor disamarkan di terminal
+    assert "AMAN" in text
+    with Image.open(out) as im:
+        again = engine.recognize(im)
+    digits = rec.ids["no_sim"].replace("-", "")
+    assert all(digits[:8] not in b.text.replace("-", "") for b in again.boxes)
+
+
+def test_doc_option_rejects_unknown(ktp_file, capsys) -> None:
+    path, _ = ktp_file
+    with pytest.raises(SystemExit):
+        main([str(path), "--doc", "paspor"])

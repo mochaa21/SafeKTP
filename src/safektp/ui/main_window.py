@@ -31,8 +31,18 @@ from PySide6.QtWidgets import (
 )
 
 from safektp import __version__
+from safektp.doctypes import AUTO, DOCTYPES
 from safektp.ocr.engine import DEFAULT_ENGINE, OcrEngine, get_engine
-from safektp.pipeline import Analysis, Rendered, Verification, analyze, build_plan, render, verify
+from safektp.pipeline import (
+    Analysis,
+    Rendered,
+    Verification,
+    analyze,
+    analyze_ocr,
+    build_plan,
+    render,
+    verify,
+)
 from safektp.presets import PRESETS, Preset
 from safektp.redact.boxes import Mode, RedactPlan
 from safektp.redact.metadata import load_image, save_clean
@@ -128,6 +138,13 @@ class MainWindow(QMainWindow):
         )
         self.preset_box.currentIndexChanged.connect(self.apply_preset)
 
+        self.doc_box = QComboBox()
+        self.doc_box.addItem("Otomatis", AUTO)
+        for d in DOCTYPES.values():
+            self.doc_box.addItem(d.title, d.key)
+        self.doc_box.setToolTip("Jenis dokumen. Otomatis = ditebak dari teks yang terbaca.")
+        self.doc_box.currentIndexChanged.connect(self.apply_doctype)
+
         self.mode_box = QComboBox()
         for m, label in MODE_LABELS.items():
             self.mode_box.addItem(label, m.value)
@@ -153,6 +170,7 @@ class MainWindow(QMainWindow):
 
         settings = QGroupBox("Pengaturan")
         form = QFormLayout(settings)
+        form.addRow("Dokumen", self.doc_box)
         form.addRow("Preset", self.preset_box)
         form.addRow("Mode sensor", self.mode_box)
         form.addRow(self.wm_check)
@@ -205,11 +223,13 @@ class MainWindow(QMainWindow):
     def _apply_settings(self) -> None:
         st = self.settings
         self.preset_box.setCurrentIndex(max(0, self.preset_box.findData(st.preset)))
+        self.doc_box.setCurrentIndex(max(0, self.doc_box.findData(st.doc)))
         self.mode_box.setCurrentIndex(max(0, self.mode_box.findData(st.mode)))
         self.wm_check.setChecked(st.watermark)
         self.wm_purpose.setText(st.purpose)
         self.wm_opacity.setValue(round(st.opacity * 100))
         for signal in (
+            self.doc_box.currentIndexChanged,
             self.preset_box.currentIndexChanged,
             self.mode_box.currentIndexChanged,
             self.wm_check.toggled,
@@ -222,6 +242,7 @@ class MainWindow(QMainWindow):
     def save_settings(self) -> None:
         st = self.settings
         st.preset = self.preset_box.currentData()
+        st.doc = self.doc_box.currentData()
         st.mode = self.mode_box.currentData()
         st.watermark = self.wm_check.isChecked()
         st.purpose = self.wm_purpose.text().strip()
@@ -354,23 +375,36 @@ class MainWindow(QMainWindow):
         self.canvas.set_image(image)
         self.canvas.set_plan(RedactPlan())
         self.set_status("Membaca teks (OCR lokal)...")
-        self._run(lambda: analyze(self._engine_get(), image), self._on_analysis)
+        doc = self.doc_box.currentData()
+        self._run(lambda: analyze(self._engine_get(), image, doc=doc), self._on_analysis)
+
+    def apply_doctype(self) -> None:
+        """Ganti jenis dokumen: deteksi kolom ulang dari hasil OCR yang sama (tanpa OCR ulang)."""
+        if self.analysis is None or self.image is None:
+            return
+        analysis = analyze_ocr(self.analysis.ocr, self.image, doc=self.doc_box.currentData())
+        self._on_analysis(analysis)
 
     def _on_analysis(self, analysis: Analysis) -> None:
         self.analysis = analysis
         self.apply_preset()
         n = len(analysis.fields)
+        doc_note = f"{analysis.doc.title}: "
         faces = [p for p in analysis.photos if p.source == "face"]
         photo_note = " Foto wajah terdeteksi." if faces else ""
         if analysis.photos and not faces:
             photo_note = " Area foto diperkirakan dari tata letak; periksa kotaknya."
-        if any(f.key == "nik" for f in analysis.fields):
+        id_found = [f for f in analysis.fields if f.key in analysis.doc.id_keys]
+        if id_found:
             self.set_status(
-                f"{n} kolom terdeteksi.{photo_note} Periksa kotaknya, lalu Ekspor.", "info"
+                f"{doc_note}{n} kolom terdeteksi.{photo_note} Periksa kotaknya, lalu Ekspor.",
+                "info",
             )
         else:
+            names = "/".join(analysis.doc.display(k) for k in analysis.doc.id_keys)
             self.set_status(
-                "NIK tidak terdeteksi otomatis. Gambar kotak secara manual sebelum mengekspor.",
+                f"{doc_note}{names} tidak terdeteksi otomatis. Pilih jenis dokumen yang benar "
+                "atau gambar kotak secara manual sebelum mengekspor.",
                 "warn",
             )
 

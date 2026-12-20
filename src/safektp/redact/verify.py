@@ -28,17 +28,19 @@ VALUE_SIMILARITY = 0.8
 # Nilai pendek ("A", "WNI", "O") terlalu umum untuk dicocokkan dengan aman.
 MIN_VALUE_LEN = 4
 
+NUMBER_KEYS = frozenset({"no_sim", "npwp", "no_kk"})
+
 
 @dataclass(frozen=True)
 class Leak:
-    kind: str  # "nik" | "nik_partial" | "face" | "value"
+    kind: str  # "nik" | "nik_partial" | "number" | "face" | "value"
     text: str
     bbox: tuple[int, int, int, int]
     key: str = ""
 
     @property
     def critical(self) -> bool:
-        return self.kind in ("nik", "nik_partial", "face")
+        return self.kind in ("nik", "nik_partial", "face", "number")
 
 
 @dataclass
@@ -63,6 +65,7 @@ class VerifyReport:
                 "nik": "NIK",
                 "nik_partial": "potongan NIK",
                 "face": "foto wajah",
+                "number": f"nomor {leak.key}",
                 "value": leak.key,
             }[leak.kind]
             lines.append(f"  - {label}: {leak.text!r} di {leak.bbox}")
@@ -95,6 +98,12 @@ def find_leaks(
     leaks: list[Leak] = []
     secrets = secrets or []
     secret_niks = {f.value_text for f in secrets if f.key == "nik"}
+    # Nomor identitas lain (SIM, NPWP, KK): bocor jika potongan digitnya terbaca di mana pun.
+    secret_numbers = [
+        (f.key, d)
+        for f in secrets
+        if f.key in NUMBER_KEYS and len(d := re.sub(r"\D", "", f.value_text)) >= PARTIAL_NIK_DIGITS
+    ]
     for box in result.boxes:
         text = box.text
         niks = find_niks(text, today=today) if check_nik else []
@@ -119,9 +128,25 @@ def find_leaks(
         if partial:
             leaks.append(Leak("nik_partial", partial, box.bbox, "nik"))
             continue
+        number = next(
+            (
+                (key, run)
+                for run in re.findall(r"\d+", normalize_ocr(re.sub(r"[.\-\s]", "", text)))
+                if len(run) >= PARTIAL_NIK_DIGITS
+                for key, digits in secret_numbers
+                if any(
+                    run[i : i + PARTIAL_NIK_DIGITS] in digits
+                    for i in range(len(run) - PARTIAL_NIK_DIGITS + 1)
+                )
+            ),
+            None,
+        )
+        if number:
+            leaks.append(Leak("number", number[1], box.bbox, number[0]))
+            continue
         box_norm = _norm(text).lstrip(COLONS)
         for f in secrets:
-            if f.key == "nik":
+            if f.key == "nik" or f.key in NUMBER_KEYS:
                 continue
             # Nilai hanya dianggap bocor jika terbaca di lokasi kolom itu sendiri; teks mirip di
             # tempat lain (mis. kop "KAB. SAMPEL" vs kecamatan "KEC. SAMPEL") bukan kebocoran.

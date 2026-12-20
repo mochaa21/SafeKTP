@@ -22,6 +22,7 @@ from safektp.detect.photo import (
     detect_faces,
     find_photo_regions,
 )
+from safektp.doctypes import AUTO, KTP, DocType, detect_doctype, get_doctype
 from safektp.ocr.engine import OcrBox, OcrEngine, OcrResult
 from safektp.presets import PHOTO_KEY, Preset
 from safektp.redact.boxes import (
@@ -44,6 +45,7 @@ class Analysis:
     ocr: OcrResult
     fields: list[DetectedField]
     photos: list[PhotoRegion] = field(default_factory=list)
+    doc: DocType = KTP
 
     def other_text_boxes(self) -> list[OcrBox]:
         """Kotak teks yang bukan label dan bukan nilai kolom (kop, tempat terbit, dst)."""
@@ -53,7 +55,7 @@ class Analysis:
         for b in self.ocr.boxes:
             if id(b) in taken:
                 continue
-            if match_label(b.text) is not None:
+            if match_label(b.text, self.doc.labels) is not None:
                 continue
             out.append(b)
         return out
@@ -71,11 +73,30 @@ def analyze(
     today: date | None = None,
     *,
     detect_photo: bool = True,
+    doc: str | DocType = AUTO,
 ) -> Analysis:
-    result = engine.recognize(image)
-    fields = detect_fields(result, today=today)
-    photos = find_photo_regions(image, fields, result) if detect_photo else []
-    return Analysis(result, fields, photos)
+    """OCR + deteksi kolom. ``doc``: jenis dokumen (``"auto"`` = tebak dari teks)."""
+    return analyze_ocr(engine.recognize(image), image, today, detect_photo=detect_photo, doc=doc)
+
+
+def analyze_ocr(
+    result: OcrResult,
+    image: Image.Image,
+    today: date | None = None,
+    *,
+    detect_photo: bool = True,
+    doc: str | DocType = AUTO,
+) -> Analysis:
+    """Seperti :func:`analyze` tetapi memakai hasil OCR yang sudah ada (ganti jenis dokumen)."""
+    if isinstance(doc, str):
+        doc = detect_doctype([b.text for b in result.boxes]) if doc == AUTO else get_doctype(doc)
+    fields = detect_fields(result, today=today, doc=doc)
+    photos = (
+        find_photo_regions(image, fields, result, use_layout_fallback=doc.photo_layout_fallback)
+        if detect_photo
+        else []
+    )
+    return Analysis(result, fields, photos, doc)
 
 
 def build_plan(analysis: Analysis, preset: Preset, mode: Mode = Mode.BLACK) -> RedactPlan:

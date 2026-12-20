@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from safektp.detect.fields import LABELS
+from safektp.doctypes import all_keys
 
 
 @dataclass(frozen=True)
@@ -25,9 +25,14 @@ class Preset:
 
 
 PHOTO_KEY = "foto"
-ALL_KEYS = frozenset(LABELS) | {PHOTO_KEY}
-# KYC: penerima perlu mencocokkan identitas dan wajah, jadi foto juga tetap terlihat.
-KYC_VISIBLE = frozenset({"nik", "nama", "ttl", "jenis_kelamin", "berlaku", PHOTO_KEY})
+ALL_KEYS = frozenset(all_keys()) | {PHOTO_KEY}
+# Nomor identitas utama tiap dokumen.
+ID_KEYS = frozenset({"nik", "no_sim", "npwp", "no_kk"})
+# KYC: penerima perlu mencocokkan identitas dan wajah, jadi nomor identitas, nama, data lahir,
+# dan foto tetap terlihat. Untuk KK: nomor KK dan kepala keluarga.
+KYC_VISIBLE = frozenset(
+    {"nama", "ttl", "jenis_kelamin", "berlaku", "kepala_keluarga", PHOTO_KEY} | ID_KEYS
+)
 
 PRESETS: dict[str, Preset] = {
     "kyc": Preset(
@@ -48,8 +53,8 @@ PRESETS: dict[str, Preset] = {
     "kustom": Preset(
         "kustom",
         "Kustom",
-        "Pilih sendiri kolom yang disensor (default: NIK).",
-        frozenset({"nik"}),
+        "Pilih sendiri kolom yang disensor (default: nomor identitas: NIK/SIM/NPWP/KK).",
+        ID_KEYS,
     ),
 }
 DEFAULT_PRESET = "kyc"

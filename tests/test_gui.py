@@ -271,3 +271,13 @@ def test_photo_box_follows_preset(qtbot, ktp) -> None:
     win.preset_box.setCurrentIndex(win.preset_box.findData("maksimal"))
     photo = [i for i in win.canvas.items_list() if i.box.key == "foto"]
     assert photo[0].box.enabled
+
+
+def test_doc_combo_redetects_without_ocr(qtbot, ktp) -> None:
+    win = make_window(qtbot, ktp)
+    calls = win._engine_get().calls if hasattr(win._engine_get(), "calls") else None
+    win.doc_box.setCurrentIndex(win.doc_box.findData("ktp"))
+    assert win.analysis.doc.key == "ktp"
+    assert "KTP" in win.status.text()
+    if calls is not None:
+        assert win._engine_get().calls == calls

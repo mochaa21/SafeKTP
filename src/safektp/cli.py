@@ -6,8 +6,10 @@ Contoh:
     safektp ktp.jpg --preset kustom --fields nik,alamat --mode pixelate
     safektp ktp.jpg --save-plan kotak.json      # simpan kotak untuk diedit, lalu:
     safektp ktp.jpg --plan kotak.json
+    safektp sim.jpg --doc sim --preset maksimal  # SIM, NPWP, KK juga didukung (--doc auto)
 
-Kode keluar: 0 = berhasil, 1 = kesalahan masukan, 2 = verifikasi gagal (NIK masih terbaca;
+Kode keluar: 0 = berhasil, 1 = kesalahan masukan, 2 = verifikasi gagal (nomor identitas atau
+wajah masih terbaca;
 output tidak ditulis kecuali memakai --force).
 """
 
@@ -21,9 +23,10 @@ from datetime import date, datetime
 from pathlib import Path
 
 from safektp import __version__
+from safektp.doctypes import AUTO, DOCTYPES
 from safektp.ocr.engine import DEFAULT_ENGINE, ENGINES, EngineUnavailable, get_engine
 from safektp.pipeline import analyze, build_plan, render, verify
-from safektp.presets import ALL_KEYS, DEFAULT_PRESET, PHOTO_KEY, PRESETS, get_preset
+from safektp.presets import ALL_KEYS, DEFAULT_PRESET, ID_KEYS, PHOTO_KEY, PRESETS, get_preset
 from safektp.redact.boxes import Mode, RedactPlan
 from safektp.redact.metadata import load_image, save_clean
 from safektp.redact.watermark import watermark_text
@@ -33,8 +36,8 @@ INPUT_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 
 def mask(value: str, key: str) -> str:
     """Samarkan nilai saat ditampilkan di terminal (aman untuk screenshot)."""
-    if key == "nik" and len(value) == 16:
-        return value[:2] + "*" * 10 + value[-4:]
+    if key in ID_KEYS and len(value) >= 10:
+        return value[:2] + "*" * (len(value) - 6) + value[-4:]
     if len(value) <= 2:
         return "*" * len(value)
     return value[0] + "*" * (len(value) - 2) + value[-1]
@@ -46,9 +49,15 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         description="Sensor foto KTP milik sendiri sebelum dikirim. 100%% offline.",
         epilog="Selalu periksa hasilnya sebelum dikirim: OCR bisa salah.",
     )
-    p.add_argument("input", type=Path, help="gambar KTP (JPG/PNG/WEBP)")
+    p.add_argument("input", type=Path, help="gambar KTP/SIM/NPWP/KK (JPG/PNG/WEBP)")
     p.add_argument(
         "-o", "--output", type=Path, help="file hasil .png/.jpg (default: <nama>_aman.png)"
+    )
+    p.add_argument(
+        "--doc",
+        choices=[AUTO, *DOCTYPES],
+        default=AUTO,
+        help="jenis dokumen (default: deteksi otomatis)",
     )
     p.add_argument("--preset", choices=sorted(PRESETS), default=DEFAULT_PRESET)
     p.add_argument(
@@ -133,14 +142,18 @@ def main(argv: list[str] | None = None) -> int:
 
     image = load_image(src)
     print(f"SafeKTP {__version__} | preset: {preset.title} | engine: {engine.name}")
-    analysis = analyze(engine, image)
+    analysis = analyze(engine, image, doc=args.doc)
+    print(f"Dokumen: {analysis.doc.title}" + (" (otomatis)" if args.doc == AUTO else ""))
     if analysis.fields:
         print("Kolom terdeteksi:")
         for f in analysis.fields:
             flag = "sensor" if f.key in preset.redact_keys else "terlihat"
             print(f"  {f.label:<18} {mask(f.value_text, f.key):<28} [{flag}]")
     else:
-        print("Peringatan: tidak ada kolom KTP yang terdeteksi. Periksa gambar atau pakai --plan.")
+        print(
+            f"Peringatan: tidak ada kolom {analysis.doc.title} yang terdeteksi. "
+            "Periksa gambar, pilih --doc, atau pakai --plan."
+        )
     flag = "sensor" if PHOTO_KEY in preset.redact_keys else "terlihat"
     for photo in analysis.photos:
         how = "wajah terdeteksi" if photo.source == "face" else "perkiraan tata letak"

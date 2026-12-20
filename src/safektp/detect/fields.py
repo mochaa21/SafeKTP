@@ -1,4 +1,4 @@
-"""Pemetaan label KTP -> kotak nilai dari hasil OCR.
+"""Pemetaan label -> kotak nilai dari hasil OCR (KTP, SIM, NPWP, KK).
 
 Langkah:
 
@@ -18,32 +18,16 @@ Koordinat yang dikembalikan selalu koordinat piksel gambar asli.
 from __future__ import annotations
 
 import math
-import re
 import statistics
 from dataclasses import dataclass, field
 from datetime import date
 from difflib import SequenceMatcher
 
 from safektp.detect.nik import find_niks
+from safektp.doctypes import KTP, KTP_LABELS, DocType, Labels, norm_text
 from safektp.ocr.engine import OcrBox, OcrResult, Point
 
-# key -> (label tampilan, alias ternormalisasi)
-LABELS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "nik": ("NIK", ("NIK",)),
-    "nama": ("Nama", ("NAMA",)),
-    "ttl": ("Tempat/Tgl Lahir", ("TEMPATTGLLAHIR", "TEMPATTANGGALLAHIR", "TTL")),
-    "jenis_kelamin": ("Jenis Kelamin", ("JENISKELAMIN",)),
-    "gol_darah": ("Gol. Darah", ("GOLDARAH", "GOLONGANDARAH")),
-    "alamat": ("Alamat", ("ALAMAT",)),
-    "rt_rw": ("RT/RW", ("RTRW",)),
-    "kel_desa": ("Kel/Desa", ("KELDESA", "KELURAHANDESA")),
-    "kecamatan": ("Kecamatan", ("KECAMATAN",)),
-    "agama": ("Agama", ("AGAMA",)),
-    "status": ("Status Perkawinan", ("STATUSPERKAWINAN",)),
-    "pekerjaan": ("Pekerjaan", ("PEKERJAAN",)),
-    "kewarganegaraan": ("Kewarganegaraan", ("KEWARGANEGARAAN",)),
-    "berlaku": ("Berlaku Hingga", ("BERLAKUHINGGA",)),
-}
+LABELS = KTP_LABELS  # kompatibilitas: label KTP
 LABEL_MIN_RATIO = 0.8
 # Jarak kosong maksimum antar kotak nilai, dalam kelipatan tinggi baris median kartu.
 MAX_GAP_LINES = 3.0
@@ -58,7 +42,6 @@ ROW_TOLERANCE = 0.6
 COLONS = ":\uff1a\u2236"
 
 _COLON_TO_ASCII = str.maketrans({c: ":" for c in COLONS})
-_LABEL_CHAR_FIX = str.maketrans({"1": "I", "l": "I", "|": "I", "!": "I", "0": "O"})
 
 
 @dataclass
@@ -89,11 +72,7 @@ class DetectedField:
         return min((b.confidence for b in self.value_boxes), default=0.0)
 
 
-def _norm_label(text: str) -> str:
-    return re.sub(r"[^A-Z]", "", text.translate(_LABEL_CHAR_FIX).upper())
-
-
-def match_label(text: str) -> tuple[str, int] | None:
+def match_label(text: str, labels: Labels | None = None) -> tuple[str, int] | None:
     """Cocokkan awal teks dengan label.
 
     Mengembalikan ``(key, n)`` dengan ``n`` = jumlah karakter asli yang termasuk label (sebelum
@@ -103,10 +82,10 @@ def match_label(text: str) -> tuple[str, int] | None:
     candidates = [head] if colon else [text]
     best: tuple[float, str, int] | None = None
     for cand in candidates:
-        norm = _norm_label(cand)
+        norm = norm_text(cand)
         if not norm:
             continue
-        for key, (_, aliases) in LABELS.items():
+        for key, (_, aliases) in (labels or KTP_LABELS).items():
             for alias in aliases:
                 ratio = SequenceMatcher(None, norm, alias).ratio()
                 if ratio >= LABEL_MIN_RATIO and (best is None or ratio > best[0]):
@@ -126,7 +105,9 @@ def _skew_angle(boxes: list[OcrBox]) -> float:
 
 
 @dataclass
-class _Box:
+class ProjBox:
+    """Kotak OCR dalam koordinat tegak (u ke kanan, v ke bawah) setelah koreksi miring."""
+
     box: OcrBox
     u0: float
     u1: float
@@ -134,13 +115,13 @@ class _Box:
     h: float
 
 
-def _project(boxes: list[OcrBox], angle: float) -> list[_Box]:
+def _project(boxes: list[OcrBox], angle: float) -> list[ProjBox]:
     c, s = math.cos(-angle), math.sin(-angle)
     out = []
     for b in boxes:
         us = [x * c - y * s for x, y in b.quad]
         vs = [x * s + y * c for x, y in b.quad]
-        out.append(_Box(b, min(us), max(us), (min(vs) + max(vs)) / 2, max(vs) - min(vs)))
+        out.append(ProjBox(b, min(us), max(us), (min(vs) + max(vs)) / 2, max(vs) - min(vs)))
     return out
 
 
@@ -163,8 +144,42 @@ def _clean_value(text: str) -> str:
     return text.strip().lstrip(COLONS + ";").strip()
 
 
-def detect_fields(result: OcrResult, today: date | None = None) -> list[DetectedField]:
-    """Deteksi kolom KTP dari hasil OCR. Urutan keluaran mengikuti posisi di kartu."""
+def _value_below(
+    pb: ProjBox, projected: list[ProjBox], used: set[int], line_h: float
+) -> int | None:
+    """Indeks kotak tepat di bawah label (rata kiri), untuk label yang nilainya di baris bawah."""
+    best: tuple[float, int] | None = None
+    for j, other in enumerate(projected):
+        if j in used or other.v <= pb.v + 0.5 * pb.h:
+            continue
+        dv = other.v - pb.v
+        if dv > 2.2 * line_h or abs(other.u0 - pb.u0) > 2 * line_h:
+            continue
+        if best is None or dv < best[0]:
+            best = (dv, j)
+    return None if best is None else best[1]
+
+
+@dataclass
+class Layout:
+    """Konteks bersama untuk aturan khusus per jenis dokumen."""
+
+    doc: DocType
+    projected: list[ProjBox]
+    used: set[int]
+    line_h: float
+    today: date | None
+    fields: list[DetectedField]
+
+    def free(self) -> list[tuple[int, ProjBox]]:
+        return [(i, p) for i, p in enumerate(self.projected) if i not in self.used]
+
+
+def detect_fields(
+    result: OcrResult, today: date | None = None, doc: DocType | None = None
+) -> list[DetectedField]:
+    """Deteksi kolom dokumen dari hasil OCR. Urutan keluaran mengikuti urutan label dokumen."""
+    doc = doc or KTP
     boxes = [b for b in result.boxes if b.text.strip()]
     if not boxes:
         return []
@@ -174,10 +189,15 @@ def detect_fields(result: OcrResult, today: date | None = None) -> list[Detected
     text_width = max(p.u1 for p in projected) - min(p.u0 for p in projected)
     first_gap = max(MAX_FIRST_GAP_LINES * line_h, MAX_FIRST_GAP_WIDTH * text_width)
 
-    labels: list[tuple[_Box, str, OcrBox | None]] = []
+    labels: list[tuple[ProjBox, str, OcrBox | None]] = []
     used: set[int] = set()
+    layout = Layout(doc, projected, used, line_h, today, [])
+    for rule in doc.pre_rules:
+        rule(layout)  # mis. tabel KK: tandai kotak tabel supaya tidak dianggap label biasa
     for i, pb in enumerate(projected):
-        m = match_label(pb.box.text)
+        if i in used:
+            continue
+        m = match_label(pb.box.text, doc.labels)
         if m is None:
             continue
         key, n = m
@@ -208,6 +228,11 @@ def detect_fields(result: OcrResult, today: date | None = None) -> list[Detected
             value_boxes.append(other.box)
             used.add(j)
             edge = other.u1
+        if not value_boxes and key in doc.value_below:
+            below = _value_below(pb, projected, used, line_h)
+            if below is not None:
+                value_boxes.append(projected[below].box)
+                used.add(below)
         if not value_boxes:
             continue
         text = _clean_value(" ".join(b.text for b in value_boxes))
@@ -215,7 +240,11 @@ def detect_fields(result: OcrResult, today: date | None = None) -> list[Detected
             niks = find_niks(text, today=today)
             if niks:
                 text = niks[0].info.nik
-        fields.append(DetectedField(key, LABELS[key][0], text, value_boxes, pb.box))
+        fields.append(DetectedField(key, doc.display(key), text, value_boxes, pb.box))
+    fields.extend(layout.fields)
+    layout.fields = fields
+    for rule in doc.post_rules:
+        rule(layout)
 
     # NIK yang tidak terikat label tetap harus disensor.
     known = {f.value_text for f in fields if f.key == "nik"}
@@ -225,7 +254,7 @@ def detect_fields(result: OcrResult, today: date | None = None) -> list[Detected
                 fields.append(DetectedField("nik", "NIK", m.info.nik, [pb.box], None, False))
                 known.add(m.info.nik)
 
-    order = {key: i for i, key in enumerate(LABELS)}
+    order = {key: i for i, key in enumerate(doc.keys)}
     fields.sort(key=lambda f: (order.get(f.key, 99), f.bbox[1]))
     return fields
 
