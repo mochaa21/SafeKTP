@@ -8,8 +8,10 @@ Untuk setiap jenis dokumen (KTP, SIM, NPWP, KK) x kartu x variasi foto:
      anggota)? (recall nomor identitas)
 2. Sensor preset "maksimal" (hitam) -> OCR ulang -> apakah nomor identitas/potongannya atau
    wajah masih terbaca? (tingkat lolos sensor)
-3. Cek ground truth langsung pada piksel (kartu tegak saja): apakah kotak nomor identitas dan
+3. Cek ground truth langsung pada piksel (termasuk kartu miring): apakah kotak nomor identitas dan
    pas foto asli benar-benar tertutup?
+4. Kegagalan diam-diam: ada nomor yang pikselnya tidak tertutup DAN aplikasi tidak
+   memperingatkan apa pun (tidak ada peringatan nomor hilang maupun kebocoran).
 
 Contoh:
     python tools/eval_pipeline.py --count 10 --out docs/evaluation.md
@@ -19,14 +21,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
 import platform
+import random
 import re
 import time
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from pathlib import Path
 
 import numpy as np
+from PIL import Image, ImageDraw
 
 import synthetic_docs
 from make_synthetic_ktp import AUGMENTATIONS
@@ -64,48 +71,91 @@ def generate(doc: str, seed: int, kinds: list[str]):
     return img, ids, rec.photo_box
 
 
-def box_covered(redacted, box) -> bool:
-    x0, y0, x1, y1 = (round(v) for v in box)
-    region = np.asarray(redacted.convert("L"))[y0:y1, x0:x1]
+def gt_mapper(size: tuple[int, int], seed: int, kinds: list[str], out_size: tuple[int, int]):
+    """Fungsi titik kartu tegak -> titik gambar akhir (mengulang sudut acak dari ``augment``)."""
+    if "rotate" not in kinds:
+        return lambda x, y: (x, y)
+    if kinds[0] != "rotate":
+        raise ValueError("rotate harus augmentasi pertama supaya sudutnya bisa diulang")
+    a = math.radians(random.Random(seed * 7919 + 1).uniform(-6, 6))
+    c, s = math.cos(a), math.sin(a)
+    (w, h), (ow, oh) = size, out_size
+
+    def fwd(x: float, y: float) -> tuple[float, float]:  # PIL: berlawanan jarum jam
+        dx, dy = x - w / 2, y - h / 2
+        return dx * c + dy * s + ow / 2, -dx * s + dy * c + oh / 2
+
+    return fwd
+
+
+def box_covered(redacted, box, fwd=lambda x, y: (x, y)) -> bool:
+    x0, y0, x1, y1 = box
+    mask = Image.new("L", redacted.size, 0)
+    quad = [fwd(x0, y0), fwd(x1 - 1, y0), fwd(x1 - 1, y1 - 1), fwd(x0, y1 - 1)]
+    ImageDraw.Draw(mask).polygon(quad, fill=255)
+    region = np.asarray(redacted.convert("L"))[np.asarray(mask) > 0]
     return bool((region < 40).mean() > 0.97)
 
 
-def run(docs: list[str], count: int, engine_name: str) -> dict:
-    engine = get_engine(engine_name)
+VARIANTS = {"clean": [], **{a: [a] for a in AUGMENTATIONS}, "berat": HARD}
+_engine = None  # satu engine per proses pekerja
+
+
+def _init_worker(engine_name: str, threads: int) -> None:
+    """Batasi thread OCR per proses; tanpa ini semua proses berebut seluruh inti CPU."""
+    global _engine
+    import cv2
+    import onnxruntime
+
+    original = onnxruntime.InferenceSession
+
+    def limited(*args, sess_options=None, **kwargs):
+        sess_options = sess_options or onnxruntime.SessionOptions()
+        sess_options.intra_op_num_threads = threads
+        return original(*args, sess_options=sess_options, **kwargs)
+
+    onnxruntime.InferenceSession = limited
+    cv2.setNumThreads(threads)
+    _engine = get_engine(engine_name)
+
+
+def eval_image(task: tuple[str, int, str]) -> dict:
+    doc, seed, variant = task
+    kinds = VARIANTS[variant]
     preset = PRESETS["maksimal"]
-    variants = {"clean": [], **{a: [a] for a in AUGMENTATIONS}, "berat": HARD}
+    img, ids, photo_box = generate(doc, seed, kinds)
+    analysis = analyze(_engine, img, today=TODAY)
+    found = defaultdict(set)
+    for f in analysis.fields:
+        found[f.key].add(_digits(f.value_text))
+    detected = all(_digits(val) in found[key] for key, val, _ in ids)
+    plan = build_plan(analysis, preset, Mode.BLACK)
+    redacted = render(img, plan)
+    result = verify(_engine, redacted, analysis, plan, TODAY, preset.redact_keys)
+    upright_size = generate(doc, seed, [])[0].size
+    fwd = gt_mapper(upright_size, seed, kinds, img.size)
+    covered = all(box_covered(redacted.redacted, b, fwd) for _, _, b in ids)
+    warned = bool(analysis.missing_ids) or analysis.table_estimated or result.critical
+    return {
+        "doc_ok": analysis.doc.key == doc,
+        "detected": detected,
+        "leak_ocr": result.critical,
+        "covered_gt": covered,
+        "silent": not covered and not warned,
+        "estimated": analysis.table_estimated,
+        "face_gt": box_covered(redacted.redacted, photo_box, fwd) if photo_box else None,
+    }
+
+
+def run(docs: list[str], count: int, engine_name: str, jobs: int) -> dict:
+    tasks = [(d, SEEDS[d] + i, v) for d in docs for i in range(count) for v in VARIANTS]
     rows: dict[str, dict[str, list[dict]]] = {d: defaultdict(list) for d in docs}
+    threads = max(1, (os.cpu_count() or 2) // (2 * jobs))
     t0 = time.perf_counter()
-    total = count * len(variants) * len(docs)
-    k = 0
-    for doc in docs:
-        for i in range(count):
-            for v, kinds in variants.items():
-                k += 1
-                img, ids, photo_box = generate(doc, SEEDS[doc] + i, kinds)
-                analysis = analyze(engine, img, today=TODAY)
-                found = defaultdict(set)
-                for f in analysis.fields:
-                    found[f.key].add(_digits(f.value_text))
-                detected = all(_digits(val) in found[key] for key, val, _ in ids)
-                plan = build_plan(analysis, preset, Mode.BLACK)
-                rendered = render(img, plan)
-                result = verify(engine, rendered, analysis, plan, TODAY, preset.redact_keys)
-                upright = "rotate" not in kinds
-                rows[doc][v].append(
-                    {
-                        "doc_ok": analysis.doc.key == doc,
-                        "detected": detected,
-                        "leak_ocr": result.critical,
-                        "covered_gt": all(box_covered(rendered.redacted, b) for _, _, b in ids)
-                        if upright
-                        else None,
-                        "face_gt": box_covered(rendered.redacted, photo_box)
-                        if upright and photo_box
-                        else None,
-                    }
-                )
-                print(f"\r{k}/{total}", end="", flush=True)
+    with ProcessPoolExecutor(jobs, initializer=_init_worker, initargs=(engine_name, threads)) as ex:
+        for k, (task, row) in enumerate(zip(tasks, ex.map(eval_image, tasks), strict=True), 1):
+            rows[task[0]][task[2]].append(row)
+            print(f"\r{k}/{len(tasks)}", end="", flush=True)
     print()
     return {
         "count": count,
@@ -142,6 +192,8 @@ def _agg(rows: list[dict]) -> dict:
         "leak_rate": (sum(r["leak_ocr"] for r in detected) / len(detected)) if detected else 0.0,
         "gt_uncovered": gt,
         "gt_n": gt_n,
+        "silent_rate": sum(r["silent"] for r in rows) / len(rows),
+        "table_estimated": sum(r["estimated"] for r in rows) / len(rows),
         "face_uncovered": face,
         "face_n": face_n,
     }
@@ -163,8 +215,8 @@ def to_markdown(r: dict) -> str:
         f"Durasi {r['seconds'] / 60:.1f} menit.",
         "",
         "| Dokumen | Nomor identitas | Jenis dokumen benar | Recall nomor | Lolos sensor "
-        "| Nomor tidak tertutup (GT) | Foto tidak tertutup (GT) |",
-        "|---|---|---|---|---|---|---|",
+        "| Nomor tidak tertutup (GT) | Tanpa peringatan | Foto tidak tertutup (GT) |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for doc, d in r["docs"].items():
         o = d["overall"]
@@ -172,21 +224,22 @@ def to_markdown(r: dict) -> str:
         lines.append(
             f"| {doc.upper()} | {ID_TITLES[doc]} | {_pct(o['doc_accuracy'])} "
             f"| **{_pct(o['id_recall'])}** | **{_pct(o['leak_rate'])}** "
-            f"| {_pct(o['gt_uncovered'])} | {face} |"
+            f"| {_pct(o['gt_uncovered'])} | {_pct(o['silent_rate'])} | {face} |"
         )
     lines += ["", "Target SPEC: recall >= 95%, lolos sensor 0%.", ""]
     for doc, d in r["docs"].items():
         lines += [
             f"## {doc.upper()} per variasi",
             "",
-            "| Variasi | n | Jenis benar | Recall nomor | Lolos sensor | Tidak tertutup (GT) |",
-            "|---|---|---|---|---|---|",
+            "| Variasi | n | Jenis benar | Recall nomor | Lolos sensor | Tidak tertutup (GT) "
+            "| Tanpa peringatan |",
+            "|---|---|---|---|---|---|---|",
         ]
         for v, a in d["variants"].items():
-            gt = _pct(a["gt_uncovered"]) if a["gt_n"] else "n/a (miring)"
             lines.append(
                 f"| {v} | {a['n']} | {_pct(a['doc_accuracy'])} | {_pct(a['id_recall'])} "
-                f"| {_pct(a['leak_rate'])} | {gt} |"
+                f"| {_pct(a['leak_rate'])} | {_pct(a['gt_uncovered'])} "
+                f"| {_pct(a['silent_rate'])} |"
             )
         lines.append("")
     lines += [
@@ -197,8 +250,9 @@ def to_markdown(r: dict) -> str:
         "  dihitung atas dokumen yang nomornya terdeteksi.",
         "- Recall nomor = SEMUA nomor identitas dokumen itu ditemukan (untuk KK: No. KK dan NIK",
         "  setiap anggota keluarga).",
-        "- Cek ground truth (GT) memeriksa piksel kotak asli tertutup hitam; hanya untuk gambar",
-        "  tegak (variasi `rotate` dan `berat` dilewati).",
+        "- Cek ground truth (GT) memeriksa piksel kotak asli tertutup hitam, termasuk pada kartu",
+        "  miring, dan dihitung atas SEMUA dokumen (juga yang nomornya tidak terdeteksi).",
+        "- Tanpa peringatan = ada nomor yang tidak tertutup dan aplikasi tidak memperingatkan.",
         "- Pas foto pada dokumen sintetis adalah wajah kartun gambaran kode, bukan foto orang.",
         f"- Variasi `berat` = gabungan {', '.join(HARD)}.",
         "- Dokumen sintetis lebih bersih dan tata letaknya hanya meniru struktur umum; angka ini",
@@ -213,9 +267,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--count", type=int, default=10)
     p.add_argument("--docs", default=",".join(DOCS), help="mis. ktp,sim")
     p.add_argument("--engine", default="rapidocr")
+    default_jobs = max(1, (os.cpu_count() or 2) // 4)
+    p.add_argument("--jobs", type=int, default=default_jobs, help="jumlah proses paralel")
     p.add_argument("--out", type=Path, default=Path("docs/evaluation.md"))
     args = p.parse_args(argv)
-    report = run(args.docs.split(","), args.count, args.engine)
+    report = run(args.docs.split(","), args.count, args.engine, args.jobs)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(to_markdown(report), encoding="utf-8")
     args.out.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -185,3 +185,28 @@ def test_doc_option_rejects_unknown(ktp_file, capsys) -> None:
     path, _ = ktp_file
     with pytest.raises(SystemExit):
         main([str(path), "--doc", "paspor"])
+
+
+@pytest.mark.parametrize("drop", [set(), {"NIK"}])
+def test_kk_table_warning_only_when_estimated(drop, tmp_path, capsys, monkeypatch) -> None:
+    from safektp.ocr.engine import OcrBox, OcrEngine
+    from synthetic_docs import ground_truth_boxes, render_kk
+
+    img, rec = render_kk(1)
+    path = tmp_path / "kk.png"
+    img.save(path)
+
+    class Fake(OcrEngine):
+        name = "fake"
+
+        def _run(self, bgr):
+            return [
+                OcrBox.from_rect(t, 0.9, *b) for t, b in ground_truth_boxes(rec) if t not in drop
+            ]
+
+    monkeypatch.setattr("safektp.cli.get_engine", lambda name: Fake())
+    args = [str(path), "--out", str(tmp_path / "o.png"), "--preset", "maksimal", "--no-verify"]
+    assert main(args) == 0
+    out = capsys.readouterr().out
+    assert ("tabel anggota KK tidak terbaca lengkap" in out) == bool(drop)
+    assert "TIDAK ikut disensor" not in out

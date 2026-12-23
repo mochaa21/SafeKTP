@@ -31,7 +31,8 @@ foto (lokasi GPS, info kamera), semuanya tanpa koneksi internet.
   - **NPWP**: nomor 15 digit (format lama) atau 16 digit, nama & alamat tanpa label, NIK, KPP.
   - **KK**: No. KK, kop dua kolom, dan **seluruh tabel anggota keluarga**, termasuk NIK setiap
     anggota. Setiap kolom tabel juga ditutup selebar kolom, jadi sel yang tidak terbaca OCR
-    tetap tersensor.
+    tetap tersensor. Jika judul kolomnya tidak terbaca lengkap (foto buram), seluruh area
+    tabel ditutup sebagai perkiraan dan muncul peringatan.
 - **OCR lokal** (RapidOCR/ONNX), termasuk pada foto miring, gelap, atau buram ringan.
 - **Sensor foto wajah otomatis**: pas foto dideteksi dengan model YuNet bawaan (offline) dan
   ditutup bersama kepala/bahunya. Jika wajah tidak terdeteksi pada KTP, area foto diperkirakan
@@ -145,9 +146,10 @@ resolusi rendah, noise, dan gabungan berat), preset *Maksimal*, jenis dokumen di
 | NPWP (NPWP + NIK) | **95.7%** | **0%** | 0% |
 | KK (No. KK + NIK semua anggota) | **82.9%** | **0%** | 0% |
 
-Semua kegagalan recall terjadi pada variasi resolusi rendah dan gabungan berat. Teks tabel KK
-yang kecil paling sering tidak terbaca; pita kolom tetap menutupnya, dan aplikasi
-memperingatkan bahwa NIK anggota tidak terdeteksi. Target SPEC: recall >= 95%, lolos sensor 0%.
+Semua kegagalan recall terjadi pada variasi resolusi rendah dan gabungan berat, paling sering
+pada teks tabel KK yang kecil. Pada kartu-kartu itu tabel tetap tertutup, lewat pita kolom atau
+perkiraan seluruh area tabel. Cek piksel mencakup semua gambar, termasuk yang miring dan yang
+nomornya tidak terbaca. Target SPEC: recall >= 95%, lolos sensor 0%.
 Detail per variasi: [docs/evaluation.md](docs/evaluation.md). Perbandingan engine OCR:
 [docs/benchmark-ocr.md](docs/benchmark-ocr.md).
 
@@ -162,8 +164,11 @@ Detail per variasi: [docs/evaluation.md](docs/evaluation.md). Perbandingan engin
 - Tata letak SIM, NPWP, dan KK dikembangkan dari dokumen sintetis yang hanya meniru struktur
   umumnya. Kartu asli (desain lama/baru, hologram, cetakan buram) bisa berbeda. Jika deteksi
   gagal pada dokumenmu, laporkan lewat issue **tanpa melampirkan dokumen asli**.
-- Jika ada nomor identitas yang tidak terdeteksi (mis. NIK anggota KK pada foto yang sangat
-  buram), SafeKTP menampilkan peringatan: tutup kotaknya secara manual.
+- Jika ada nomor identitas yang tidak terdeteksi, SafeKTP menampilkan peringatan: tutup
+  kotaknya secara manual.
+- Pada KK yang judul tabelnya tidak terbaca lengkap, seluruh tabel ditutup, termasuk nama dan
+  NIK yang pada preset KYC biasanya terlihat. Kalau penerima perlu melihatnya, foto ulang
+  dengan lebih jelas.
 - Deteksi wajah bisa gagal pada pas foto yang sangat kecil, buram, atau tertutup pantulan.
   Periksa pratinjau; pada KTP ada cadangan perkiraan area foto dari tata letak.
 

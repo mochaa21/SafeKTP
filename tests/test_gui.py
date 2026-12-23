@@ -281,3 +281,22 @@ def test_doc_combo_redetects_without_ocr(qtbot, ktp) -> None:
     assert "KTP" in win.status.text()
     if calls is not None:
         assert win._engine_get().calls == calls
+
+
+def test_unreadable_kk_table_is_covered_with_warning(qtbot, tmp_path) -> None:
+    from synthetic_docs import ground_truth_boxes, render_kk
+
+    img, rec = render_kk(1)
+    path = tmp_path / "kk.png"
+    img.save(path)
+    engine = FakeEngine(img, rec=type("Kosong", (), {"fields": []}))
+    engine.boxes = [
+        OcrBox.from_rect(t, 0.9, *b) for t, b in ground_truth_boxes(rec) if t not in ("NIK", "No")
+    ]
+    win = MainWindow(
+        engine_factory=lambda: engine, threaded=False, qsettings=isolated_settings(tmp_path)
+    )
+    qtbot.addWidget(win)
+    win.open_image(path)
+    assert "tabel anggota KK tidak terbaca lengkap" in win.status.text().replace("Tabel", "tabel")
+    assert "tabel_anggota" in checked_keys(win)

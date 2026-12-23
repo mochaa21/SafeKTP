@@ -8,14 +8,18 @@ Struktur:
   ``NIK``, ``Jenis Kelamin``, ...); setiap sel di bawahnya masuk ke kolom yang posisi
   horizontalnya paling dekat. Setiap sel menjadi kolom terdeteksi tersendiri, jadi semua NIK
   anggota keluarga ikut disensor dan diverifikasi.
+- Jika judul kolom tidak dikenali lengkap (foto buram), letak kolom tidak bisa dipercaya:
+  :func:`estimate_table_area` memperkirakan seluruh area tabel supaya ditutup sekaligus.
 """
 
 from __future__ import annotations
 
 import re
+import statistics
 from difflib import SequenceMatcher
 
 from safektp.doctypes import DocType, norm_text, register
+from safektp.ocr.engine import OcrBox
 
 KK_LABELS = {
     "no_kk": ("No. KK", ("NOKK", "NOMORKK", "NOMORKARTUKELUARGA")),
@@ -54,6 +58,13 @@ TABLE_COLUMNS: dict[str, tuple[str | None, str, tuple[str, ...]]] = {
     "nama_ibu": ("nama_ibu", "Nama Ibu", ("NAMAIBU",)),
 }
 EXTRA = {key: title for key, title, _ in TABLE_COLUMNS.values() if key is not None}
+# Kolom yang ada di setiap KK. Jika salah satunya tidak dikenali, pita kolom di kirinya melebar
+# ke kolom itu (atau tabelnya tidak dikenali sama sekali), jadi seluruh tabel perlu ditutup.
+REQUIRED_COLUMNS = frozenset(EXTRA) - {"gol_darah", "tgl_kawin", "no_paspor", "no_kitap"}
+TABLE_KEY = "tabel_anggota"
+TABLE_TITLE = "Tabel anggota (perkiraan)"
+# Baris kop dianggap bersambung bila jaraknya tidak lebih dari ini (kelipatan tinggi baris).
+MAX_KOP_GAP_LINES = 8.0
 HEADER_MIN_RATIO = 0.85
 MIN_HEADER_COLUMNS = 3
 _NO_KK_RE = re.compile(r"^\s*N[o0O]\s*[.,:]?\s*(?:KK)?\s*[.:]?\s*([\dOoIlSB ]{16,20})\s*$")
@@ -162,6 +173,57 @@ def _column_bands(layout, row, starts, col_cells) -> None:
         )
 
 
+def estimate_table_area(fields, boxes, size: tuple[int, int]):
+    """Perkiraan area kedua tabel bila judul kolomnya tidak dikenali lengkap, atau ``None``.
+
+    Area = selebar gambar, dari bawah kop sampai tepi bawah gambar. Sengaja berlebihan: teks yang
+    tidak terbaca OCR tidak punya kotak, jadi batas yang lebih rapat bisa meloloskan NIK.
+    """
+    from safektp.detect.fields import DetectedField, Layout, _project, _skew_angle
+    from safektp.detect.nik import normalize_ocr
+
+    if {f.key for f in fields if f.exact} >= REQUIRED_COLUMNS:
+        return None
+    boxes = [b for b in boxes if b.text.strip()]
+    if not boxes:
+        return None
+    angle = _skew_angle(boxes)
+    projected = _project(boxes, angle)
+    line_h = statistics.median(p.h for p in projected)
+    layout = Layout(KK, projected, set(), line_h, None, [], angle)
+    w, h = size
+    corners = layout.proj(OcrBox("", 1.0, ((0, 0), (w, 0), (w, h), (0, h))))
+
+    # Kop: judul, No. KK, lalu baris berlabel yang bersambung ke bawah. Teks tabel yang mirip
+    # label terpisah jauh, jadi tidak ikut menurunkan batas atas.
+    no_kk = [b for f in fields if f.key == "no_kk" for b in f.value_boxes]
+    kop = [p for p in projected if norm_text(p.box.text) == "KARTUKELUARGA"]
+    kop += [layout.proj(b) for b in no_kk]
+    kop += [
+        layout.proj(f.label_box)
+        for f in fields
+        if f.label_box
+        and f.key in KK_LABELS
+        and norm_text(f.label_box.text) != "KEPALAKELUARGA"  # isi kolom Status Hubungan
+    ]
+    top = corners.v - corners.h / 2
+    last_v = None
+    for p in sorted(kop, key=lambda p: p.v):
+        if last_v is not None and p.v - last_v > MAX_KOP_GAP_LINES * line_h:
+            break
+        last_v = p.v
+        top = max(top, p.v + p.h / 2 + 0.2 * line_h)
+    # Bukti tabel (judul kolom atau nomor panjang selain No. KK) tidak boleh di atas batas.
+    kk_digits = {f.value_text for f in fields if f.key == "no_kk"}
+    for p in projected:
+        digits = re.sub(r"\D", "", normalize_ocr(p.box.text))
+        is_number = len(digits) >= 12 and not any(k and k in digits for k in kk_digits)
+        if is_number or _column_key(p.box.text) not in (None, "no"):
+            top = min(top, p.v - p.h / 2 - 0.35 * line_h)
+    area = layout.unproject(corners.u0, top, corners.u1, corners.v + corners.h / 2)
+    return DetectedField(TABLE_KEY, TABLE_TITLE, "", [area], None, False, exact=True)
+
+
 def _no_kk(layout) -> None:
     """``No. 9901...`` di kop (label "No." terlalu pendek untuk pencocokan label biasa)."""
     from safektp.detect.fields import DetectedField, _split_box
@@ -208,7 +270,7 @@ KK = register(
             ("NAMAAYAH", 1.0),
         ),
         id_keys=("no_kk", "nik"),
-        extra_keys=EXTRA,
+        extra_keys={**EXTRA, TABLE_KEY: TABLE_TITLE},
         pre_rules=(_tables, _no_kk),
     )
 )

@@ -31,7 +31,7 @@ flowchart LR
 | `detect/fields.py` | Perkirakan kemiringan dari kotak OCR, cocokkan label secara fuzzy, ambil kotak di kanan label pada baris yang sama (atau di bawahnya untuk label tertentu), jalankan aturan khusus dokumen. NIK tanpa label tetap dilaporkan. |
 | `doc_sim.py` | SIM: nilai bernomor 1-6, alamat beberapa baris, nomor SIM 12-14 digit. |
 | `doc_npwp.py` | NPWP: nomor 15/16 digit, nama & alamat tanpa label dari urutan baris, KPP. |
-| `doc_kk.py` | KK: No. KK, judul kolom tabel -> sel per kolom, pita selebar kolom untuk sel yang tak terbaca. |
+| `doc_kk.py` | KK: No. KK, judul kolom tabel -> sel per kolom, pita selebar kolom untuk sel yang tak terbaca, perkiraan area tabel bila judulnya tidak lengkap. |
 | `detect/photo.py` | Wajah dengan YuNet (`models/`), diperluas ke area pas foto; cadangan perkiraan tata letak KTP. |
 | `redact/boxes.py` | `RedactBox` (poligon, mode, aktif) dan `RedactPlan` (bisa disimpan JSON). Padding relatif tinggi teks. |
 | `redact/render.py` | Menerapkan sensor pada salinan gambar; blur/pixelate dibuat kuat berdasarkan tinggi teks. |
@@ -52,7 +52,8 @@ flowchart LR
   mewajibkan NIK disensor, verifikasi tetap memeriksa NIK.
 - **Tabel KK ditutup per kolom**: sel tabel kecil paling sering terlewat OCR, jadi selain kotak
   per sel ada pita selebar kolom tanpa padding (supaya kolom tetangga yang boleh terlihat tidak
-  ikut tertutup).
+  ikut tertutup). Jika salah satu judul kolom wajib tidak dikenali, letak kolom tidak bisa
+  dipercaya, jadi seluruh area di bawah kop ditutup (`tabel_anggota`) dan pengguna diperingatkan.
 - **Data uji sintetis**: NIK/No. KK fiktif berkode provinsi `99`, nomor SIM/NPWP diawali `99`,
   pas foto berupa wajah kartun gambaran kode; semua gambar diblokir dari git kecuali
   `docs/screenshots/` (juga sintetis).

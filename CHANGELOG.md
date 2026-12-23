@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.2.1 (belum dirilis)
+
+Perbaikan keamanan untuk foto KK yang buram.
+
+### Diperbaiki
+- **KK**: jika judul kolom tabel tidak terbaca lengkap, NIK dan data anggota keluarga bisa lolos
+  tanpa sensor. Sekarang seluruh area tabel ditutup sebagai perkiraan, di semua preset yang
+  menyensor kolom tabel. Pada 10 KK sintetis berkualitas terburuk, yang nomornya tidak tertutup
+  turun dari 10 menjadi 0.
+- **KK**: peringatan "NIK tidak terdeteksi" tidak lagi hilang hanya karena satu NIK anggota
+  kebetulan terbaca.
+
+### Lainnya
+- Evaluasi kini juga memeriksa piksel pada kartu miring, dan menghitung nomor yang lolos tanpa
+  peringatan. Evaluasi berjalan paralel (`--jobs`).
+
 ## v0.2.0 (2026-12-20)
 
 Sensor foto wajah otomatis dan tiga jenis dokumen baru. Tetap 100% offline.

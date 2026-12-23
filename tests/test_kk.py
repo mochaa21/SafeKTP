@@ -7,11 +7,11 @@ import numpy as np
 import pytest
 
 from safektp.detect.fields import detect_fields, field_map
-from safektp.doc_kk import KK, _column_key
+from safektp.doc_kk import KK, TABLE_KEY, _column_key
 from safektp.doctypes import detect_doctype
 from safektp.ocr.engine import OcrBox, OcrResult
-from safektp.pipeline import Analysis, build_plan, render
-from safektp.presets import PRESETS
+from safektp.pipeline import Analysis, analyze_ocr, build_plan, render
+from safektp.presets import PRESETS, get_preset
 from synthetic_docs import generate, ground_truth_boxes, render_kk
 
 TODAY = date(2026, 12, 19)
@@ -150,3 +150,64 @@ def test_missing_member_niks_are_reported() -> None:
     assert analysis.missing_ids == ["nik"]
     full = gt_ocr(rec)
     assert Analysis(full, detect_fields(full, TODAY, doc=KK), [], KK).missing_ids == []
+
+
+def _covered(img, box) -> bool:
+    x0, y0, x1, y1 = map(int, box)
+    return np.asarray(img.convert("L"))[y0:y1, x0:x1].max() == 0
+
+
+def _table_cells(rec):
+    return [f for f in rec.fields if f.label == "" and not f.key.startswith("kolom_")]
+
+
+def test_readable_table_is_not_estimated() -> None:
+    img, rec = render_kk(3)
+    analysis = analyze_ocr(gt_ocr(rec), img, TODAY, detect_photo=False, doc=KK)
+    assert not analysis.table_estimated
+    assert TABLE_KEY not in {b.key for b in build_plan(analysis, PRESETS["kyc"]).boxes}
+
+
+@pytest.mark.parametrize("preset", ["maksimal", "kyc", "kustom"])
+@pytest.mark.parametrize("seed", range(4))
+def test_unrecognised_headers_cover_whole_table(seed: int, preset: str) -> None:
+    img, rec = render_kk(seed)
+    titles = [f.value for f in rec.fields if f.key.startswith("kolom_")]
+    niks = [f.value for f in rec.fields if f.key == "nik"]
+    # judul kolom tidak terbaca, dan hanya satu NIK anggota yang kebetulan terbaca
+    ocr = gt_ocr(rec, drop=[*titles, *niks[1:]])
+    analysis = analyze_ocr(ocr, img, TODAY, detect_photo=False, doc=KK)
+    assert analysis.table_estimated
+    assert analysis.missing_ids == ["nik"]  # satu NIK terbaca tidak mematikan peringatan
+    out = render(img, build_plan(analysis, PRESETS[preset])).final
+    assert all(_covered(out, c.value_box) for c in _table_cells(rec))
+    if preset == "kyc":  # kop yang boleh terlihat tidak ikut tertutup
+        assert not _covered(out, rec.field("kepala_keluarga").value_box)
+        assert not _covered(out, rec.field("no_kk").value_box)
+
+
+@pytest.mark.parametrize("title", ["NIK", "Tempat Lahir", "Nama Ibu"])
+def test_single_missing_header_covers_whole_table(title: str) -> None:
+    img, rec = render_kk(2)
+    ocr = gt_ocr(rec, drop=[title])
+    assert len(ocr.boxes) < len(gt_ocr(rec).boxes)
+    analysis = analyze_ocr(ocr, img, TODAY, detect_photo=False, doc=KK)
+    assert analysis.table_estimated
+    out = render(img, build_plan(analysis, PRESETS["kyc"])).final
+    assert all(_covered(out, c.value_box) for c in _table_cells(rec))
+
+
+def test_table_area_covered_when_kop_is_unread() -> None:
+    img, rec = render_kk(1)
+    ocr = OcrResult("gt", [b for b in gt_ocr(rec).boxes if b.text == "KEPALA KELUARGA"])
+    analysis = analyze_ocr(ocr, img, TODAY, detect_photo=False, doc=KK)
+    out = render(img, build_plan(analysis, PRESETS["maksimal"])).final
+    assert all(_covered(out, c.value_box) for c in _table_cells(rec))
+
+
+def test_estimated_table_follows_selected_columns() -> None:
+    img, rec = render_kk(1)
+    analysis = analyze_ocr(gt_ocr(rec, drop=["NIK"]), img, TODAY, detect_photo=False, doc=KK)
+    assert TABLE_KEY in {b.key for b in build_plan(analysis, get_preset("kustom", {"nik"})).active}
+    plan = build_plan(analysis, get_preset("kustom", {"alamat"}))
+    assert TABLE_KEY not in {b.key for b in plan.active}

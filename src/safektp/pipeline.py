@@ -22,6 +22,7 @@ from safektp.detect.photo import (
     detect_faces,
     find_photo_regions,
 )
+from safektp.doc_kk import TABLE_KEY, estimate_table_area
 from safektp.doctypes import AUTO, KTP, DocType, detect_doctype, get_doctype
 from safektp.ocr.engine import OcrBox, OcrEngine, OcrResult
 from safektp.presets import PHOTO_KEY, Preset
@@ -49,9 +50,35 @@ class Analysis:
 
     @property
     def missing_ids(self) -> list[str]:
-        """Key nomor identitas dokumen ini yang tidak terdeteksi (mis. NIK anggota KK)."""
+        """Key nomor identitas dokumen ini yang tidak terdeteksi (mis. NIK anggota KK).
+
+        Pada KK yang kolom NIK-nya tidak dikenali, NIK dianggap tidak lengkap walau ada satu dua
+        yang kebetulan terbaca.
+        """
         found = {f.key for f in self.fields if f.value_text}
+        if self.table_estimated and not any(f.key == "nik" and f.exact for f in self.fields):
+            found.discard("nik")
         return [k for k in self.doc.id_keys if k not in found]
+
+    @property
+    def table_estimated(self) -> bool:
+        """True bila tabel KK tidak dikenali lengkap dan areanya hanya diperkirakan."""
+        return any(f.key == TABLE_KEY for f in self.fields)
+
+    def redact_keys(self, preset: Preset) -> set[str]:
+        """Key yang disensor untuk dokumen ini menurut preset.
+
+        Perkiraan area tabel ikut disensor bila ada kolom tabel yang harus disensor, karena letak
+        masing-masing kolomnya tidak diketahui.
+        """
+        keys = set(preset.redact_keys)
+        if self.table_estimated and keys & set(self.doc.extra_keys):
+            keys.add(TABLE_KEY)
+        return keys
+
+    def table_covered(self, preset: Preset) -> bool:
+        """True bila area tabel KK ditutup sebagai perkiraan pada preset ini."""
+        return self.table_estimated and TABLE_KEY in self.redact_keys(preset)
 
     def other_text_boxes(self) -> list[OcrBox]:
         """Kotak teks yang bukan label dan bukan nilai kolom (kop, tempat terbit, dst)."""
@@ -97,6 +124,8 @@ def analyze_ocr(
     if isinstance(doc, str):
         doc = detect_doctype([b.text for b in result.boxes]) if doc == AUTO else get_doctype(doc)
     fields = detect_fields(result, today=today, doc=doc)
+    if doc.key == "kk" and (table := estimate_table_area(fields, result.boxes, image.size)):
+        fields.append(table)
     photos = (
         find_photo_regions(image, fields, result, use_layout_fallback=doc.photo_layout_fallback)
         if detect_photo
@@ -106,7 +135,7 @@ def analyze_ocr(
 
 
 def build_plan(analysis: Analysis, preset: Preset, mode: Mode = Mode.BLACK) -> RedactPlan:
-    boxes = boxes_from_fields(analysis.fields, set(preset.redact_keys), mode)
+    boxes = boxes_from_fields(analysis.fields, analysis.redact_keys(preset), mode)
     pad = PadSpec()
     for b in analysis.other_text_boxes():
         rb = RedactBox(b.quad, mode, preset.redact_other_text, OTHER_TEXT_KEY, "Teks lain")

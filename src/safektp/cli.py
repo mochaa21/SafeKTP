@@ -160,8 +160,15 @@ def main(argv: list[str] | None = None) -> int:
             f"Peringatan: tidak ada kolom {analysis.doc.title} yang terdeteksi. "
             "Periksa gambar, pilih --doc, atau pakai --plan."
         )
-    if analysis.fields and analysis.missing_ids:
-        names = ", ".join(analysis.doc.display(k) for k in analysis.missing_ids)
+    missing = analysis.missing_ids
+    if args.plan is None and analysis.table_covered(preset):
+        print(
+            "Peringatan: tabel anggota KK tidak terbaca lengkap. Seluruh area tabel ditutup "
+            "sebagai perkiraan; periksa batasnya di hasil."
+        )
+        missing = [k for k in missing if k != "nik"]  # NIK anggota tertutup bersama tabel
+    if analysis.fields and missing:
+        names = ", ".join(analysis.doc.display(k) for k in missing)
         print(
             f"Peringatan: {names} tidak terdeteksi otomatis dan TIDAK ikut disensor. "
             "Periksa hasilnya; tutup manual dengan --save-plan/--plan atau lewat GUI."

@@ -394,13 +394,23 @@ class MainWindow(QMainWindow):
         photo_note = " Foto wajah terdeteksi." if faces else ""
         if analysis.photos and not faces:
             photo_note = " Area foto diperkirakan dari tata letak."
-        if not analysis.missing_ids:
+        missing = analysis.missing_ids
+        table_covered = analysis.table_covered(self.preset)
+        if table_covered:
+            missing = [k for k in missing if k != "nik"]  # tertutup bersama tabel
+        if table_covered and not missing:
+            self.set_status(
+                f"{doc_note}Tabel anggota KK tidak terbaca lengkap, jadi seluruh area tabel "
+                "ditutup sebagai perkiraan. Periksa batasnya sebelum mengekspor.",
+                "warn",
+            )
+        elif not missing:
             self.set_status(
                 f"{doc_note}{n} kolom terdeteksi.{photo_note} Periksa kotaknya, lalu Ekspor.",
                 "info",
             )
         else:
-            names = "/".join(analysis.doc.display(k) for k in analysis.missing_ids)
+            names = "/".join(analysis.doc.display(k) for k in missing)
             self.set_status(
                 f"{doc_note}{names} tidak terdeteksi otomatis. Pilih jenis dokumen yang benar "
                 "atau gambar kotak secara manual sebelum mengekspor.",
