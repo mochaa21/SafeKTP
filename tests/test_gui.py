@@ -300,3 +300,94 @@ def test_unreadable_kk_table_is_covered_with_warning(qtbot, tmp_path) -> None:
     win.open_image(path)
     assert "tabel anggota KK tidak terbaca lengkap" in win.status.text().replace("Tabel", "tabel")
     assert "tabel_anggota" in checked_keys(win)
+
+
+def _boxes(win):
+    return [b.to_dict() for b in win.canvas.plan().boxes]
+
+
+def test_undo_redo_add_delete_toggle(qtbot, ktp) -> None:
+    from safektp.redact.boxes import RedactBox
+
+    win = make_window(qtbot, ktp)
+    assert not win.act_undo.isEnabled() and not win.act_redo.isEnabled()
+    states = [_boxes(win)]
+    win.canvas.add_box(RedactBox.from_rect(10, 10, 60, 40, label="Manual"))
+    states.append(_boxes(win))
+    win.box_list.item(0).setCheckState(Qt.CheckState.Unchecked)
+    win.box_list.item(1).setCheckState(Qt.CheckState.Checked)
+    states.append(_boxes(win))
+    win.canvas.items_list()[-1].setSelected(True)
+    win.act_delete.trigger()
+    states.append(_boxes(win))
+    assert len({str(s) for s in states}) == 4
+    seen = [_boxes(win)]
+    while win.act_undo.isEnabled():
+        win.act_undo.trigger()
+        seen.append(_boxes(win))
+    assert seen[-1] == states[0] and states[1] in seen and states[2] in seen
+    while win.act_redo.isEnabled():
+        win.act_redo.trigger()
+    assert _boxes(win) == states[-1]
+    assert win.box_list.count() == len(states[-1])
+
+
+def test_undo_drag_is_one_step_and_new_edit_clears_redo(qtbot, ktp) -> None:
+    from safektp.redact.boxes import RedactBox
+
+    win = make_window(qtbot, ktp)
+    win.show()
+    win.canvas.fit()
+    box = RedactBox.from_rect(600, 500, 700, 560, label="Manual")
+    win.canvas.add_box(box)
+    before = _boxes(win)
+    vp = win.canvas.viewport()
+    start = win.canvas.mapFromScene(650, 530)
+    qtbot.mousePress(vp, Qt.MouseButton.LeftButton, pos=start)
+    for i in range(1, 6):
+        qtbot.mouseMove(vp, start + QPoint(4 * i, 0))
+    qtbot.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=start + QPoint(20, 0))
+    assert _boxes(win) != before
+    win.act_undo.trigger()  # seluruh geseran dibatalkan sekaligus
+    assert _boxes(win) == before
+    assert win.act_redo.isEnabled()
+    win.canvas.add_box(RedactBox.from_rect(1, 1, 30, 30))
+    assert not win.act_redo.isEnabled()
+
+
+def test_undo_restores_preset_and_mode_with_their_boxes(qtbot, ktp) -> None:
+    win = make_window(qtbot, ktp)
+    kyc = _boxes(win)
+    win.preset_box.setCurrentIndex(win.preset_box.findData("maksimal"))
+    maksimal = _boxes(win)
+    win.mode_box.setCurrentIndex(win.mode_box.findData("blur"))
+    win.act_undo.trigger()
+    assert win.mode.value == "black" and _boxes(win) == maksimal
+    win.act_undo.trigger()
+    assert win.preset.name == "kyc" and _boxes(win) == kyc
+    win.act_redo.trigger()
+    assert win.preset.name == "maksimal" and _boxes(win) == maksimal
+
+
+def test_undo_history_cleared_for_new_image_and_hidden_in_preview(qtbot, ktp) -> None:
+    from safektp.redact.boxes import RedactBox
+
+    win = make_window(qtbot, ktp)
+    win.canvas.add_box(RedactBox.from_rect(10, 10, 60, 40, label="Manual"))
+    win.act_preview.setChecked(True)
+    win.act_undo.trigger()
+    assert not any(i.isVisible() for i in win.canvas.items_list())  # pratinjau tetap bersih
+    win.act_preview.setChecked(False)
+    win.act_redo.trigger()
+    win.open_image(ktp[0])
+    assert not win.act_undo.isEnabled() and not win.act_redo.isEnabled()
+
+
+def test_history_limit() -> None:
+    from safektp.ui.history import History
+
+    h = History(limit=3)
+    h.reset(0)
+    for i in range(1, 10):
+        h.record(i)
+    assert [h.undo(), h.undo(), h.undo(), h.undo()] == [8, 7, 6, None]

@@ -84,7 +84,8 @@ safektp-gui                     # atau: python -m safektp.app ktp.jpg
 1. **Buka** atau seret foto dokumen ke jendela. OCR berjalan lokal, jenis dokumen ditebak
    otomatis (bisa diganti di pilihan **Dokumen**), dan kotak sensor muncul sesuai preset.
 2. Centang/hapus centang kolom di panel kanan, geser kotak dengan mouse, atau seret di area
-   kosong gambar untuk menggambar kotak baru. `Del` menghapus kotak terpilih.
+   kosong gambar untuk menggambar kotak baru. `Del` menghapus kotak terpilih,
+   `Ctrl+Z`/`Ctrl+Y` untuk undo/redo.
 3. Isi **Tujuan** watermark dan atur kepekatannya.
 4. **Pratinjau hasil** menampilkan gambar persis seperti yang akan diekspor.
 5. **Ekspor**: hasil di-OCR ulang sebelum disimpan.

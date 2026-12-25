@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageDraw
 from PySide6.QtCore import QObject, QRunnable, QSettings, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
@@ -44,10 +46,11 @@ from safektp.pipeline import (
     verify,
 )
 from safektp.presets import PRESETS, Preset
-from safektp.redact.boxes import Mode, RedactPlan
+from safektp.redact.boxes import Mode, RedactBox, RedactPlan
 from safektp.redact.metadata import load_image, save_clean
 from safektp.redact.watermark import watermark_text
 from safektp.ui.canvas import Canvas
+from safektp.ui.history import History
 from safektp.ui.icon import app_icon
 from safektp.ui.settings import GuiSettings, default_qsettings
 
@@ -55,6 +58,15 @@ IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
 OPEN_FILTER = "Gambar (*.jpg *.jpeg *.png *.webp)"
 SAVE_FILTER = "PNG (*.png);;JPEG (*.jpg)"
 MODE_LABELS = {Mode.BLACK: "Hitam solid", Mode.BLUR: "Blur kuat", Mode.PIXELATE: "Pixelate"}
+
+
+@dataclass(frozen=True)
+class EditState:
+    """Keadaan yang bisa di-undo: kotak sensor serta preset dan mode yang membentuknya."""
+
+    preset: str
+    mode: str
+    boxes: tuple[RedactBox, ...]
 
 
 class _Signals(QObject):
@@ -105,14 +117,21 @@ class MainWindow(QMainWindow):
         self.analysis: Analysis | None = None
         self.last_verification: Verification | None = None
         self._syncing = False
+        self._engine_lock = threading.Lock()
+        self._history: History[EditState] = History()
         self._build_ui()
         self._apply_settings()
+        self._reset_history()
         self._set_busy(False)
+        if threaded:
+            self._pool.start(self._warm_up)
 
     # --- UI ------------------------------------------------------------------------------
     def _build_ui(self) -> None:
         self.canvas = Canvas()
         self.canvas.boxes_changed.connect(self._sync_list)
+        self.canvas.boxes_changed.connect(self._record)
+        self.canvas.box_moved.connect(self._record)
 
         tb = self.addToolBar("Utama")
         tb.setMovable(False)
@@ -126,7 +145,21 @@ class MainWindow(QMainWindow):
             "Hapus kotak terpilih", self, shortcut=QKeySequence.StandardKey.Delete
         )
         self.act_delete.triggered.connect(self.canvas.remove_selected)
-        for act in (self.act_open, self.act_export, self.act_preview, self.act_delete):
+        self.act_undo = QAction("Undo", self, shortcut=QKeySequence.StandardKey.Undo)
+        self.act_undo.setToolTip("Batalkan perubahan kotak terakhir (Ctrl+Z)")
+        self.act_undo.triggered.connect(self.undo)
+        self.act_redo = QAction("Redo", self)
+        self.act_redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        self.act_redo.setToolTip("Ulangi perubahan yang dibatalkan (Ctrl+Y)")
+        self.act_redo.triggered.connect(self.redo)
+        for act in (
+            self.act_open,
+            self.act_export,
+            self.act_preview,
+            self.act_undo,
+            self.act_redo,
+            self.act_delete,
+        ):
             tb.addAction(act)
             self.addAction(act)
 
@@ -184,7 +217,8 @@ class MainWindow(QMainWindow):
         bl = QVBoxLayout(boxes_group)
         bl.addWidget(self.box_list)
         hint = QLabel(
-            "Seret di gambar untuk menambah kotak. Geser kotak dengan mouse. Del = hapus."
+            "Seret di gambar untuk menambah kotak. Geser kotak dengan mouse. Del = hapus, "
+            "Ctrl+Z = undo, Ctrl+Y = redo."
         )
         hint.setWordWrap(True)
         bl.addWidget(hint)
@@ -320,9 +354,19 @@ class MainWindow(QMainWindow):
         self.act_open.setEnabled(not busy)
 
     def _engine_get(self) -> OcrEngine:
-        if self._engine is None:
-            self._engine = self._engine_factory()
-        return self._engine
+        with self._engine_lock:
+            if self._engine is None:
+                self._engine = self._engine_factory()
+            return self._engine
+
+    def _warm_up(self) -> None:
+        """Muat model OCR di latar belakang supaya gambar pertama tidak menunggu lama."""
+        try:
+            image = Image.new("RGB", (320, 64), "white")
+            ImageDraw.Draw(image).text((10, 10), "SafeKTP 123", fill="black", font_size=32)
+            self._engine_get().recognize(image)
+        except Exception:  # kesalahan ditampilkan saat gambar benar-benar dibuka
+            return
 
     def _run(self, fn: Callable[[], Any], on_done: Callable[[Any], None]) -> None:
         self._set_busy(True)
@@ -374,6 +418,7 @@ class MainWindow(QMainWindow):
         self.act_preview.setChecked(False)
         self.canvas.set_image(image)
         self.canvas.set_plan(RedactPlan())
+        self._reset_history()
         self.set_status("Membaca teks (OCR lokal)...")
         doc = self.doc_box.currentData()
         self._run(lambda: analyze(self._engine_get(), image, doc=doc), self._on_analysis)
@@ -388,6 +433,7 @@ class MainWindow(QMainWindow):
     def _on_analysis(self, analysis: Analysis) -> None:
         self.analysis = analysis
         self.apply_preset()
+        self._reset_history()  # kotak dari dokumen/deteksi lama tidak boleh kembali lewat undo
         n = len(analysis.fields)
         doc_note = f"{analysis.doc.title}: "
         faces = [p for p in analysis.photos if p.source == "face"]
@@ -432,6 +478,40 @@ class MainWindow(QMainWindow):
             item.box.mode = self.mode
         self.canvas.boxes_changed.emit()
 
+    # --- undo/redo ------------------------------------------------------------------------
+    def _state(self) -> EditState:
+        return EditState(self.preset.name, self.mode.value, tuple(self.canvas.plan().boxes))
+
+    def _reset_history(self) -> None:
+        self._history.reset(self._state())
+        self._update_history_actions()
+
+    def _record(self) -> None:
+        self._history.record(self._state())
+        self._update_history_actions()
+
+    def _update_history_actions(self) -> None:
+        self.act_undo.setEnabled(self._history.can_undo)
+        self.act_redo.setEnabled(self._history.can_redo)
+
+    def undo(self) -> None:
+        self._restore(self._history.undo())
+
+    def redo(self) -> None:
+        self._restore(self._history.redo())
+
+    def _restore(self, state: EditState | None) -> None:
+        if state is None:
+            return
+        for combo, value in ((self.preset_box, state.preset), (self.mode_box, state.mode)):
+            combo.blockSignals(True)  # jangan membangun ulang kotak dari preset
+            combo.setCurrentIndex(combo.findData(value))
+            combo.blockSignals(False)
+        # set_plan memicu _record, tetapi keadaannya sama dengan posisi riwayat jadi diabaikan
+        self.canvas.set_plan(RedactPlan([replace(b) for b in state.boxes]))
+        self._update_wm_label()
+        self.save_settings()
+
     def _sync_list(self) -> None:
         self._syncing = True
         self.box_list.clear()
@@ -455,6 +535,7 @@ class MainWindow(QMainWindow):
         if idx is not None and 0 <= idx < len(items):
             items[idx].box.enabled = li.checkState() == Qt.CheckState.Checked
             items[idx].refresh()
+            self._record()
             if self.act_preview.isChecked():
                 self._refresh_preview()
 

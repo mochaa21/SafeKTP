@@ -5,6 +5,7 @@ Watermark membuat salinan dokumen sulit dipakai ulang untuk keperluan lain.
 
 from __future__ import annotations
 
+import math
 from datetime import date
 
 from PIL import Image, ImageDraw, ImageFont
@@ -36,24 +37,31 @@ def apply_watermark(
     scale: float = 0.035,
 ) -> Image.Image:
     """Tempel teks diagonal berulang di seluruh gambar. Mengembalikan gambar RGB baru."""
-    base = image.convert("RGBA")
+    base = image.convert("RGB")
     w, h = base.size
     size = max(12, int(min(w, h) * scale * 1.6))
     font = _font(size)
-    diag = int((w**2 + h**2) ** 0.5)
-    layer = Image.new("RGBA", (diag * 2, diag * 2), (0, 0, 0, 0))
+    # Teks digambar tegak di kanvas yang pas menampung gambar setelah diputar, sebagai topeng
+    # satu kanal; hanya area seukuran gambar yang dihitung saat diputar.
+    rad = math.radians(angle)
+    c, s = math.cos(rad), math.sin(rad)
+    lw = math.ceil(w * abs(c) + h * abs(s)) + 2
+    lh = math.ceil(w * abs(s) + h * abs(c)) + 2
+    layer = Image.new("L", (lw, lh), 0)
     draw = ImageDraw.Draw(layer)
     tw = draw.textlength(text + "    ", font=font)
     step_y = int(size * 3.2)
     alpha = int(255 * opacity)
-    for row, y in enumerate(range(0, diag * 2, step_y)):
-        offset = (row % 2) * tw / 2
-        x = -offset
-        while x < diag * 2:
-            draw.text((x, y), text, font=font, fill=(*color, alpha))
+    for row, y in enumerate(range(0, lh, step_y)):
+        x = -(row % 2) * tw / 2
+        while x < lw:
+            draw.text((x, y), text, font=font, fill=alpha)
             x += tw
-    layer = layer.rotate(angle, resample=Image.Resampling.BICUBIC)
-    left = (layer.width - w) // 2
-    top = (layer.height - h) // 2
-    layer = layer.crop((left, top, left + w, top + h))
-    return Image.alpha_composite(base, layer).convert("RGB")
+    # titik keluaran (x, y) -> titik kanvas, berputar terhadap pusat (berlawanan jarum jam)
+    cx, cy = w / 2, h / 2
+    matrix = (c, -s, lw / 2 - c * cx + s * cy, s, c, lh / 2 - s * cx - c * cy)
+    mask = layer.transform(
+        (w, h), Image.Transform.AFFINE, matrix, resample=Image.Resampling.BILINEAR
+    )
+    base.paste(color, (0, 0, w, h), mask)
+    return base

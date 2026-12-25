@@ -4,7 +4,7 @@ from datetime import date
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from make_synthetic_ktp import render_ktp
 from safektp.detect.nik import find_niks
@@ -86,3 +86,24 @@ def test_engine_reads_synthetic_nik(name: str) -> None:
     x0, y0, x1, y1 = hit[0].bbox
     # kotak OCR harus tumpang tindih dengan kotak ground truth
     assert x0 < nik_box[2] and nik_box[0] < x1 and y0 < nik_box[3] and nik_box[1] < y1
+
+
+@pytest.mark.ocr
+def test_large_image_search_is_capped_then_restored() -> None:
+    from safektp.ocr.engine import RapidOcrEngine
+
+    try:
+        engine = RapidOcrEngine()
+    except EngineUnavailable as e:
+        pytest.skip(str(e))
+    assert engine._resize is not None  # kalau RapidOCR berubah, pembatasan ini hilang diam-diam
+    small = engine._default_limit
+    big = Image.new("RGB", (4000, 3000), "white")
+    ImageDraw.Draw(big).text((1500, 1400), "NIK 9901012409970001", fill="black", font_size=90)
+    result = engine.recognize(big)
+    assert "9901012409970001" in result.text.replace(" ", "")
+    x0, y0, x1, y1 = result.boxes[-1].bbox  # koordinat tetap milik gambar asli
+    assert 1400 < x0 < x1 < 2700 and 1350 < y0 < y1 < 1560
+    assert engine._resize.limit_side_len == 2560
+    engine.recognize(big.resize((800, 600)))
+    assert (engine._resize.limit_type, engine._resize.limit_side_len) == small

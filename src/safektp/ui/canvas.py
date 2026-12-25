@@ -28,14 +28,12 @@ def pil_to_qimage(image: Image.Image) -> QImage:
 class BoxItem(QGraphicsPolygonItem):
     """Satu kotak sensor. Posisi item (geseran) dicatat sebagai offset dari poligon asal."""
 
-    def __init__(self, box: RedactBox, on_moved) -> None:
+    def __init__(self, box: RedactBox) -> None:
         super().__init__(QPolygonF([QPointF(x, y) for x, y in box.quad]))
         self.box = box
-        self._on_moved = on_moved
         self.setFlags(
             QGraphicsItem.GraphicsItemFlag.ItemIsMovable
             | QGraphicsItem.GraphicsItemFlag.ItemIsSelectable
-            | QGraphicsItem.GraphicsItemFlag.ItemSendsGeometryChanges
         )
         self.setZValue(1)
         self.refresh()
@@ -52,16 +50,12 @@ class BoxItem(QGraphicsPolygonItem):
         p = self.pos()
         return self.box.moved(p.x(), p.y())
 
-    def itemChange(self, change, value):
-        if change == QGraphicsItem.GraphicsItemChange.ItemPositionHasChanged:
-            self._on_moved()
-        return super().itemChange(change, value)
-
 
 class Canvas(QGraphicsView):
     """Tampilkan gambar dan kotak. Seret di area kosong untuk menggambar kotak baru."""
 
-    boxes_changed = Signal()
+    boxes_changed = Signal()  # daftar kotak berubah (tambah, hapus, ganti rencana)
+    box_moved = Signal()  # geseran selesai (tombol mouse dilepas)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -76,6 +70,7 @@ class Canvas(QGraphicsView):
         self._drag_start: QPointF | None = None
         self._rubber: QGraphicsRectItem | None = None
         self.draw_enabled = True
+        self._boxes_visible = True
 
     # --- gambar & kotak ---------------------------------------------------------------
     def set_image(self, image: Image.Image) -> None:
@@ -92,6 +87,7 @@ class Canvas(QGraphicsView):
             self._pixmap.setPixmap(QPixmap.fromImage(pil_to_qimage(image)))
 
     def set_boxes_visible(self, visible: bool) -> None:
+        self._boxes_visible = visible
         for item in self._items:
             item.setVisible(visible)
 
@@ -102,8 +98,9 @@ class Canvas(QGraphicsView):
     def set_plan(self, plan: RedactPlan) -> None:
         for item in self._items:
             self.scene().removeItem(item)
-        self._items = [BoxItem(b, self.boxes_changed.emit) for b in plan.boxes]
+        self._items = [BoxItem(b) for b in plan.boxes]
         for item in self._items:
+            item.setVisible(self._boxes_visible)
             self.scene().addItem(item)
         self.boxes_changed.emit()
 
@@ -115,7 +112,8 @@ class Canvas(QGraphicsView):
         return list(self._items)
 
     def add_box(self, box: RedactBox) -> BoxItem:
-        item = BoxItem(box, self.boxes_changed.emit)
+        item = BoxItem(box)
+        item.setVisible(self._boxes_visible)
         self.scene().addItem(item)
         self._items.append(item)
         self.boxes_changed.emit()
@@ -175,3 +173,5 @@ class Canvas(QGraphicsView):
                 )
             return
         super().mouseReleaseEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.box_moved.emit()

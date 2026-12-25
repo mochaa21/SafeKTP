@@ -2,7 +2,11 @@
 
 ## v0.2.1 (belum dirilis)
 
-Perbaikan keamanan untuk foto KK yang buram.
+Perbaikan keamanan untuk foto KK yang buram, proses lebih cepat, dan undo/redo.
+
+### Baru
+- **Undo/redo** di GUI (tombol, `Ctrl+Z`, `Ctrl+Y`) untuk menambah, menghapus, menggeser, dan
+  mencentang kotak, serta mengganti preset dan mode sensor.
 
 ### Diperbaiki
 - **KK**: jika judul kolom tabel tidak terbaca lengkap, NIK dan data anggota keluarga bisa lolos
@@ -11,6 +15,15 @@ Perbaikan keamanan untuk foto KK yang buram.
   turun dari 10 menjadi 0.
 - **KK**: peringatan "NIK tidak terdeteksi" tidak lagi hilang hanya karena satu NIK anggota
   kebetulan terbaca.
+
+### Lebih cepat
+- Foto HP 12 MP: dari buka sampai terverifikasi sekitar 27 detik menjadi 8-9 detik (diukur pada
+  satu laptop dengan KTP dan KK sintetis).
+- Watermark tidak lagi memutar kanvas raksasa: 13,5 detik menjadi 0,6 detik pada 10 MP. Jendela
+  tidak lagi membeku selama itu saat pratinjau dan ekspor.
+- Letak teks dicari pada gambar yang diperkecil ke 2560 px; teksnya tetap dibaca dari resolusi
+  penuh.
+- Model OCR dimuat di latar belakang saat aplikasi dibuka.
 
 ### Lainnya
 - Evaluasi kini juga memeriksa piksel pada kartu miring, dan menghitung nomor yang lolos tanpa

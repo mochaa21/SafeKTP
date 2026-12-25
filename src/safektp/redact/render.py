@@ -15,9 +15,11 @@ from PIL import Image, ImageDraw, ImageFilter
 from safektp.redact.boxes import Mode, RedactBox
 
 
-def _mask(size: tuple[int, int], box: RedactBox) -> Image.Image:
-    mask = Image.new("L", size, 0)
-    ImageDraw.Draw(mask).polygon([tuple(p) for p in box.quad], fill=255)
+def _mask(area: tuple[int, int, int, int], box: RedactBox) -> Image.Image:
+    """Topeng poligon kotak, hanya seluas ``area`` (bukan seluruh gambar)."""
+    x0, y0, x1, y1 = area
+    mask = Image.new("L", (x1 - x0, y1 - y0), 0)
+    ImageDraw.Draw(mask).polygon([(x - x0, y - y0) for x, y in box.quad], fill=255)
     return mask
 
 
@@ -50,7 +52,7 @@ def apply_redactions(image: Image.Image, boxes: list[RedactBox]) -> Image.Image:
         x0, y0, x1, y1 = _clip(box.bbox, out.size)
         if x1 <= x0 or y1 <= y0:
             continue
-        mask = _mask(out.size, box).crop((x0, y0, x1, y1))
+        mask = _mask((x0, y0, x1, y1), box)
         if box.mode == Mode.BLACK:
             fill = Image.new("RGB", (x1 - x0, y1 - y0), (0, 0, 0))
         else:

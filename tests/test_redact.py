@@ -165,3 +165,13 @@ def test_strip_metadata_flattens_alpha() -> None:
 def test_unsupported_output(tmp_path, card) -> None:
     with pytest.raises(ValueError):
         save_clean(card[0], tmp_path / "x.gif")
+
+
+def test_watermark_covers_whole_large_image() -> None:
+    img = Image.new("RGB", (3000, 1200), "white")
+    out = np.asarray(apply_watermark(img, "Untuk keperluan: UJI")).min(axis=2) < 250
+    assert out.shape == (1200, 3000)
+    # setiap petak gambar terkena watermark, termasuk pojok
+    for y in range(0, 1200, 300):
+        for x in range(0, 3000, 500):
+            assert out[y : y + 300, x : x + 500].any(), (x, y)
