@@ -17,12 +17,10 @@ Perbaikan keamanan untuk foto KK yang buram, proses lebih cepat, dan undo/redo.
   kebetulan terbaca.
 
 ### Lebih cepat
-- Foto HP 12 MP: dari buka sampai terverifikasi sekitar 27 detik menjadi 8-9 detik (diukur pada
-  satu laptop dengan KTP dan KK sintetis).
+- Foto HP 12 MP: dari buka sampai terverifikasi 21-23 detik menjadi 8-11 detik (diukur pada
+  satu laptop dengan KTP dan KK sintetis, RapidOCR 1.4.4 seperti di `.exe`).
 - Watermark tidak lagi memutar kanvas raksasa: 13,5 detik menjadi 0,6 detik pada 10 MP. Jendela
   tidak lagi membeku selama itu saat pratinjau dan ekspor.
-- Letak teks dicari pada gambar yang diperkecil ke 2560 px; teksnya tetap dibaca dari resolusi
-  penuh.
 - Model OCR dimuat di latar belakang saat aplikasi dibuka.
 
 ### Lainnya

@@ -6,8 +6,8 @@
     "npwp": 5200,
     "kk": 5300
   },
-  "engine": "rapidocr",
-  "seconds": 771.1480245000021,
+  "engine": "rapidocr 1.4.4",
+  "seconds": 778.5708724999859,
   "docs": {
     "ktp": {
       "variants": {
@@ -185,8 +185,8 @@
         },
         "berat": {
           "n": 10,
-          "doc_accuracy": 0.9,
-          "id_recall": 0.9,
+          "doc_accuracy": 1.0,
+          "id_recall": 1.0,
           "leak_rate": 0.0,
           "gt_uncovered": 0.0,
           "gt_n": 10,
@@ -198,8 +198,8 @@
       },
       "overall": {
         "n": 70,
-        "doc_accuracy": 0.9857142857142858,
-        "id_recall": 0.9857142857142858,
+        "doc_accuracy": 1.0,
+        "id_recall": 1.0,
         "leak_rate": 0.0,
         "gt_uncovered": 0.0,
         "gt_n": 70,
@@ -286,7 +286,7 @@
         "berat": {
           "n": 10,
           "doc_accuracy": 1.0,
-          "id_recall": 0.7,
+          "id_recall": 0.6,
           "leak_rate": 0.0,
           "gt_uncovered": 0.0,
           "gt_n": 10,
@@ -299,7 +299,7 @@
       "overall": {
         "n": 70,
         "doc_accuracy": 1.0,
-        "id_recall": 0.9571428571428572,
+        "id_recall": 0.9428571428571428,
         "leak_rate": 0.0,
         "gt_uncovered": 0.0,
         "gt_n": 70,
@@ -362,12 +362,12 @@
         "lowres": {
           "n": 10,
           "doc_accuracy": 1.0,
-          "id_recall": 0.8,
+          "id_recall": 0.9,
           "leak_rate": 0.0,
           "gt_uncovered": 0.0,
           "gt_n": 10,
           "silent_rate": 0.0,
-          "table_estimated": 0.2,
+          "table_estimated": 0.0,
           "face_uncovered": 0.0,
           "face_n": 0
         },
@@ -399,12 +399,12 @@
       "overall": {
         "n": 70,
         "doc_accuracy": 1.0,
-        "id_recall": 0.8285714285714286,
+        "id_recall": 0.8428571428571429,
         "leak_rate": 0.0,
         "gt_uncovered": 0.0,
         "gt_n": 70,
         "silent_rate": 0.0,
-        "table_estimated": 0.17142857142857143,
+        "table_estimated": 0.14285714285714285,
         "face_uncovered": 0.0,
         "face_n": 0
       }

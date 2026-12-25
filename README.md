@@ -139,13 +139,14 @@ Detail modul: [docs/architecture.md](docs/architecture.md).
 
 Diukur pada 280 gambar dokumen sintetis (10 per jenis x 7 variasi: bersih, miring, gelap, blur,
 resolusi rendah, noise, dan gabungan berat), preset *Maksimal*, jenis dokumen ditebak otomatis.
+Memakai RapidOCR 1.4.4, sama seperti di `.exe`.
 
 | Dokumen | Recall nomor identitas | Lolos sensor | Kotak nomor/foto tidak tertutup (cek piksel) |
 |---|---|---|---|
 | KTP (NIK) | **100%** | **0%** | 0% |
-| SIM (No. SIM) | **98.6%** | **0%** | 0% |
-| NPWP (NPWP + NIK) | **95.7%** | **0%** | 0% |
-| KK (No. KK + NIK semua anggota) | **82.9%** | **0%** | 0% |
+| SIM (No. SIM) | **100%** | **0%** | 0% |
+| NPWP (NPWP + NIK) | **94.3%** | **0%** | 0% |
+| KK (No. KK + NIK semua anggota) | **84.3%** | **0%** | 0% |
 
 Semua kegagalan recall terjadi pada variasi resolusi rendah dan gabungan berat, paling sering
 pada teks tabel KK yang kecil. Pada kartu-kartu itu tabel tetap tertutup, lewat pita kolom atau

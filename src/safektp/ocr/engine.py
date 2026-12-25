@@ -135,14 +135,7 @@ def _alias_rapidocr_submodules() -> None:
 
 
 class RapidOcrEngine(OcrEngine):
-    """RapidOCR (ONNX).
-
-    Foto HP (12 MP ke atas) diperkecil hanya untuk tahap *mencari* letak teks; tahap membaca
-    tetap memakai potongan resolusi penuh.
-    """
-
     name = "rapidocr"
-    MAX_SEARCH_SIDE = 2560
 
     def __init__(self, **kwargs: Any) -> None:
         try:
@@ -151,18 +144,12 @@ class RapidOcrEngine(OcrEngine):
             raise EngineUnavailable("pip install safektp[rapidocr]") from e
         _alias_rapidocr_submodules()
         self._ocr = RapidOCR(**kwargs)
-        self._lock = threading.Lock()  # setelan ukuran di bawah berlaku per gambar
-        ops = getattr(getattr(self._ocr, "text_detector", None), "preprocess_op", [])
-        self._resize = next((op for op in ops if hasattr(op, "limit_side_len")), None)
-        if self._resize is not None:
-            self._default_limit = (self._resize.limit_type, self._resize.limit_side_len)
+        # RapidOCR menyimpan keadaan per panggilan; GUI bisa memanggilnya dari dua thread
+        # (pemanasan di latar belakang dan gambar yang dibuka pengguna).
+        self._lock = threading.Lock()
 
     def _run(self, bgr: np.ndarray) -> list[OcrBox]:
         with self._lock:
-            if self._resize is not None:
-                large = max(bgr.shape[:2]) > self.MAX_SEARCH_SIDE
-                limit = ("max", self.MAX_SEARCH_SIDE) if large else self._default_limit
-                self._resize.limit_type, self._resize.limit_side_len = limit
             result, _ = self._ocr(bgr)
         return [OcrBox(str(text), float(score), _quad(pts)) for pts, text, score in result or []]
 

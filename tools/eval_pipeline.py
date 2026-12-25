@@ -30,6 +30,7 @@ import time
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from datetime import date
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import numpy as np
@@ -160,7 +161,7 @@ def run(docs: list[str], count: int, engine_name: str, jobs: int) -> dict:
     return {
         "count": count,
         "seeds": {d: SEEDS[d] for d in docs},
-        "engine": engine_name,
+        "engine": _engine_version(engine_name),
         "seconds": time.perf_counter() - t0,
         "docs": {
             d: {
@@ -197,6 +198,14 @@ def _agg(rows: list[dict]) -> dict:
         "face_uncovered": face,
         "face_n": face_n,
     }
+
+
+def _engine_version(name: str) -> str:
+    package = {"rapidocr": "rapidocr-onnxruntime"}.get(name, name)
+    try:
+        return f"{name} {version(package)}"
+    except PackageNotFoundError:
+        return name
 
 
 def _pct(x: float) -> str:
